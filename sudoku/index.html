@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<title>Sudoku mit Stift</title>
+<style>
+  /* Aufbau: eine Bildschirmseite. Handy: Kopf, Gitter, Werkzeuge, Ziffern untereinander. Breit: Gitter links, Bedienung rechts. */
+  :root {
+    --bg: #1d1628; --panel: #2a2138; --cell: #251d33; --line: #4b3f60; --strong: #a796c2;
+    --fg: #f3ebdc; --muted: #b9abc8; --accent: #f0b44c; --on-accent: #2a1d05; --mine: #f0b44c;
+    --peer: #312742; --same: #57476f; --bad: #ff8577; --bad-bg: #552a35; --good: #6fd0a8;
+    --m1: #7d3b48; --m2: #7a5a1f; --m3: #2f6448; --m4: #2b5a80; --m5: #5c4295; --m6: #5b5b66;
+    --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; --display: Georgia, "Times New Roman", serif;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+    --bg: #e9e4f1; --panel: #ffffff; --cell: #ffffff; --line: #c9bfd8; --strong: #594873;
+    --fg: #241b33; --muted: #665a78; --accent: #8a4f00; --on-accent: #ffffff; --mine: #2f45b5;
+    --peer: #f1edf7; --same: #d3c6ea; --bad: #b3202a; --bad-bg: #fbdcdc; --good: #17724f;
+    --m1: #f6c3c9; --m2: #f7dfa2; --m3: #bfe5cd; --m4: #bcdcf5; --m5: #d6c6f5; --m6: #d8d6dd;
+    color-scheme: light;
+  } }
+  :root[data-theme="light"] {
+    --bg: #e9e4f1; --panel: #ffffff; --cell: #ffffff; --line: #c9bfd8; --strong: #594873;
+    --fg: #241b33; --muted: #665a78; --accent: #8a4f00; --on-accent: #ffffff; --mine: #2f45b5;
+    --peer: #f1edf7; --same: #d3c6ea; --bad: #b3202a; --bad-bg: #fbdcdc; --good: #17724f;
+    --m1: #f6c3c9; --m2: #f7dfa2; --m3: #bfe5cd; --m4: #bcdcf5; --m5: #d6c6f5; --m6: #d8d6dd;
+    color-scheme: light;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { height: 100%; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.35 var(--font);
+    padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  [hidden] { display: none !important; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  header, .side { width: 100%; max-width: 560px; }
+  header { display: flex; align-items: center; gap: 8px; }
+  .info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .info b { color: var(--fg); font: 700 19px/1.2 var(--display); }
+  button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; min-height: 42px; cursor: pointer; touch-action: manipulation; }
+  button:disabled { opacity: .38; cursor: default; }
+  button:focus-visible, .board:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  header button { padding: 6px 12px; }
+  svg.i { width: 22px; height: 22px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .board {
+    position: relative; width: min(100%, 560px, max(270px, calc(100dvh - 292px))); aspect-ratio: 1; container-type: inline-size;
+    display: grid; grid-template: repeat(9, minmax(0, 1fr)) / repeat(9, minmax(0, 1fr));
+    border: 2px solid var(--strong); border-radius: 6px; overflow: hidden; touch-action: none; background: var(--cell); cursor: pointer;
+  }
+  .c { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; border: 0 solid var(--line); border-right-width: 1px; border-bottom-width: 1px; background: var(--cell); font-size: 6.6cqw; line-height: 1; font-variant-numeric: tabular-nums; }
+  .c.r { border-right: 2px solid var(--strong); } .c.b { border-bottom: 2px solid var(--strong); }
+  .c.x { border-right: 0; } .c.y { border-bottom: 0; }
+  .c.given { font-weight: 650; } .c.mine { color: var(--mine); }
+  .c.peer { background: var(--peer); } .c.same { background: var(--same); }
+  .c.err { color: var(--bad); background: var(--bad-bg); } .c.err span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  .c.m1 { background: var(--m1); } .c.m2 { background: var(--m2); } .c.m3 { background: var(--m3); }
+  .c.m4 { background: var(--m4); } .c.m5 { background: var(--m5); } .c.m6 { background: var(--m6); }
+  .c.sel::after, .c.hc::after, .c.ht::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--accent); pointer-events: none; }
+  .c.hc::after { border: 2px dashed var(--good); } .c.ht::after { border: 3px solid var(--good); }
+  .n { position: absolute; inset: 3%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; font-size: 2.85cqw; color: var(--muted); }
+  .n .on { color: var(--fg); font-weight: 800; }
+  .n .cut { color: var(--bad); text-decoration: line-through; }
+  .board.paused .c > * { visibility: hidden; }
+  .cover { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); font-size: 17px; text-align: center; padding: 16px; }
+
+  .side { display: flex; flex-direction: column; gap: 8px; }
+  .tools { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .tools button { padding: 6px 0 5px; min-height: 54px; font-size: 11px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+  .tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .pad { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
+  .pad button { padding: 4px 0; min-height: 58px; font-size: 25px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .pad button small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .pad button.act { background: var(--accent); border-color: var(--accent); color: var(--on-accent); } .pad button.act small { color: inherit; }
+  .pad.note button { font-size: 18px; border-style: dashed; border-color: var(--accent); }
+  .pad.colors { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .msg { min-height: 44px; font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; text-align: center; }
+  .msg span { min-width: 0; } .msg button { min-height: 36px; padding: 4px 12px; }
+
+  @media (min-width: 720px), (min-width: 560px) and (max-height: 520px) {
+    body { padding-block: 16px; }
+    .app { display: grid; grid-template-columns: auto minmax(230px, 310px); grid-template-rows: auto 1fr; justify-content: center; align-items: start; gap: 12px 24px; }
+    .board { grid-row: 1 / 3; width: min(640px, calc(100vw - 340px), max(290px, calc(100dvh - 40px))); }
+    header { grid-column: 2; flex-wrap: wrap; } .info { flex-basis: 100%; }
+    .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .pad { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (min-width: 560px) and (max-height: 520px) { .pad { grid-template-columns: repeat(5, minmax(0, 1fr)); } .pad button { min-height: 46px; } .tools button { min-height: 46px; } body { padding-block: 8px; } }
+
+  @media (max-width: 559px) and (min-height: 740px) { .app { gap: 16px; padding-top: 8px; } .side { gap: 12px; } .tools button { min-height: 62px; } .pad button { min-height: 76px; font-size: 30px; } .pad.note button { font-size: 21px; } .msg { font-size: 15px; } }
+  dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(430px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+  dialog::backdrop { background: rgba(12, 8, 18, .6); }
+  #dWin::backdrop { background: transparent; }
+  dialog h2 { margin: 0 0 10px; font: 700 23px/1.2 var(--display); text-wrap: balance; }
+  dialog p { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; } .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .lvl { text-align: left; background: var(--cell); } .lvl b { display: block; } .lvl small { color: var(--muted); }
+  label { display: flex; gap: 10px; align-items: center; padding: 8px 0; min-height: 42px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 15px; }
+  label input { width: 21px; height: 21px; accent-color: var(--accent); flex: none; margin: 0; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14.5px; }
+  th, td { text-align: right; padding: 7px 0 7px 8px; border-bottom: 1px solid var(--line); font-weight: 400; } th { color: var(--muted); }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="info"><b id="lvlName"></b><span id="time">0:00</span><span id="err"></span></div>
+    <button type="button" aria-label="Spielekiste" onclick="location.href='../'"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="display:block"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
+    <button id="bPause" aria-label="Pause"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button id="bMenu" aria-label="Menü und Einstellungen"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button id="bNew" class="primary">Neu</button>
+  </header>
+  <div class="board" id="board" tabindex="0" role="grid" aria-label="Sudoku-Gitter"></div>
+  <div class="side">
+    <div class="tools">
+      <button id="tUndo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Zurück</button>
+      <button id="tRedo"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>Vor</button>
+      <button id="tClear"><svg class="i" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/></svg>Löschen</button>
+      <button id="tNote" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></svg>Notiz</button>
+      <button id="tAuto"><svg class="i" viewBox="0 0 24 24"><path d="M5 5h.010M12 5h.010M19 5h.010M5 12h.010M12 12h.010M19 12h.010M5 19h.010M12 19h.010M19 19h.010" stroke-width="3.500"/></svg>Alle</button>
+      <button id="tColor" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 3C8 8 6 11 6 14.500a6 6 0 0 0 12 0C18 11 16 8 12 3z"/></svg>Farbe</button>
+      <button id="tHint"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v1h-7z"/></svg>Tipp</button>
+    </div>
+    <div class="pad" id="pad"></div>
+    <div class="pad colors" id="colors" hidden></div>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<dialog id="dNew"><h2>Neues Rätsel</h2><p id="newWarn">Das laufende Rätsel geht dabei verloren.</p><div class="stack" id="levels"></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
+<dialog id="dMenu"><h2>Einstellungen</h2>
+  <div id="opts"></div>
+  <div class="row"><button id="mCheck">Fehler prüfen</button><button id="mReset">Von vorn</button><button id="mStats">Statistik</button><button id="mHelp">Hilfe</button><button data-close class="primary">Fertig</button></div></dialog>
+<dialog id="dReset"><h2>Von vorn anfangen?</h2><p>Alle Einträge, Notizen und Farben dieses Rätsels werden entfernt.</p><div class="row"><button id="rYes" class="primary">Von vorn</button><button data-close>Abbrechen</button></div></dialog>
+<dialog id="dStats"><h2>Statistik</h2><table id="stats"></table><div class="row"><button data-close class="primary">Schließen</button></div></dialog>
+<dialog id="dHelp"><h2>Bedienung</h2>
+  <p>Feld antippen, dann Ziffer. Über mehrere Felder wischen wählt alle aus, dann setzen Notiz und Farbe alle gemeinsam.</p>
+  <p><b>Notiz</b> schreibt kleine Kandidaten. <b>Alle</b> füllt sämtliche möglichen Kandidaten ein. <b>Farbe</b> markiert Felder. <b>Tipp</b> hilft in vier Stufen: Technik, Bereich, Felder und erst zuletzt die Zahl.</p>
+  <p>Tastatur: Pfeile, 1 bis 9, Umschalt+Ziffer für Notizen, Leertaste wechselt in den Notizmodus, Entf löscht, Strg+Z und Strg+Y, H für Tipp, P für Pause.</p>
+  <div class="row"><button data-close class="primary">Schließen</button></div></dialog>
+<dialog id="dWin"><h2>Gelöst!</h2><p id="winText"></p><div class="row"><button id="wNew" class="primary">Neues Rätsel</button><button data-close>Schließen</button></div></dialog>
+
+<script>
+'use strict';
+/* ---------- Rätsel-Logik (läuft auch im Hintergrund-Worker) ---------- */
+function engine() {
+  const boxOf = i => Math.floor(i / 27) * 3 + Math.floor(i % 9 / 3);
+  const units = Array.from({ length: 27 }, () => []);
+  for (let i = 0; i < 81; i++) { units[Math.floor(i / 9)].push(i); units[9 + i % 9].push(i); units[18 + boxOf(i)].push(i); }
+  const unitsOf = i => [18 + boxOf(i), Math.floor(i / 9), 9 + i % 9];
+  const peers = Array.from({ length: 81 }, (_, i) => [...new Set(unitsOf(i).flatMap(u => units[u]))].filter(j => j !== i));
+  const pop = m => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
+  const digits = m => { const o = []; for (let d = 1; d <= 9; d++) if (m & 1 << d - 1) o.push(d); return o; };
+  const unitName = u => u < 9 ? 'Zeile ' + (u + 1) : u < 18 ? 'Spalte ' + (u - 8) : 'Block ' + (u - 17);
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  // Zählt Lösungen bis `limit`; liefert die erste gefundene mit
+  function search(grid, limit, random) {
+    const g = grid.slice(), R = new Array(9).fill(0), C = new Array(9).fill(0), B = new Array(9).fill(0);
+    for (let i = 0; i < 81; i++) if (g[i]) {
+      const b = 1 << g[i] - 1, r = Math.floor(i / 9), c = i % 9, x = boxOf(i);
+      if ((R[r] | C[c] | B[x]) & b) return { n: 0, sol: null };
+      R[r] |= b; C[c] |= b; B[x] |= b;
+    }
+    let n = 0, sol = null;
+    (function go() {
+      let best = -1, mask = 0, few = 10;
+      for (let i = 0; i < 81; i++) if (!g[i]) {
+        const m = 511 & ~(R[Math.floor(i / 9)] | C[i % 9] | B[boxOf(i)]), k = pop(m);
+        if (k < few) { few = k; best = i; mask = m; if (k < 2) break; }
+      }
+      if (best < 0) { if (!n++) sol = g.slice(); return; }
+      const r = Math.floor(best / 9), c = best % 9, x = boxOf(best), ds = digits(mask);
+      for (const d of random ? shuffle(ds) : ds) {
+        const b = 1 << d - 1;
+        g[best] = d; R[r] |= b; C[c] |= b; B[x] |= b;
+        go();
+        g[best] = 0; R[r] &= ~b; C[c] &= ~b; B[x] &= ~b;
+        if (n >= limit) return;
+      }
+    })();
+    return { n, sol };
+  }
+  function candidates(v) {
+    return v.map((d, i) => { if (d) return 0; let m = 511; for (const p of peers[i]) if (v[p]) m &= ~(1 << v[p] - 1); return m; });
+  }
+  function combos(a, n) {
+    const out = [], rec = (s, cur) => { if (cur.length === n) { out.push(cur); return; } for (let k = s; k < a.length; k++) rec(k + 1, cur.concat(a[k])); };
+    rec(0, []); return out;
+  }
+  // Nächster logischer Schritt: { level, name, text, cause, place } oder { ..., elim }
+  function nextStep(v, c) {
+    const has = (i, d) => c[i] >> d - 1 & 1, mk = (cells, m) => cells.flatMap(i => digits(c[i] & m).map(d => [i, d]));
+    for (let u = 18, k = 0; k < 27; k++, u = (u + 1) % 27) for (let d = 1; d <= 9; d++) {
+      const w = units[u].filter(i => has(i, d));
+      if (w.length === 1 && pop(c[w[0]]) > 1) return { level: 1, name: 'Einziger Platz', cause: units[u], place: [w[0], d], text: `In ${unitName(u)} passt die ${d} nur noch in ein Feld.` };
+    }
+    for (let i = 0; i < 81; i++) if (pop(c[i]) === 1) { const d = digits(c[i])[0]; return { level: 1, name: 'Einziger Kandidat', cause: [i], place: [i, d], text: 'In diesem Feld bleibt nur noch ein Kandidat.' }; }
+    for (let u = 18; u < 27; u++) for (let d = 1; d <= 9; d++) { // Block wirkt auf Linie
+      const w = units[u].filter(i => has(i, d)); if (w.length < 2) continue;
+      for (const l of [Math.floor(w[0] / 9), 9 + w[0] % 9]) if (w.every(i => units[l].includes(i))) {
+        const e = mk(units[l].filter(i => !w.includes(i)), 1 << d - 1);
+        if (e.length) return { level: 2, name: 'Block und Linie', cause: w, elim: e, text: `In ${unitName(u)} liegt die ${d} sicher in ${unitName(l)}. Im Rest von ${unitName(l)} fällt sie weg.` };
+      }
+    }
+    for (let u = 0; u < 18; u++) for (let d = 1; d <= 9; d++) { // Linie wirkt auf Block
+      const w = units[u].filter(i => has(i, d)); if (w.length < 2) continue;
+      const x = 18 + boxOf(w[0]);
+      if (w.every(i => 18 + boxOf(i) === x)) {
+        const e = mk(units[x].filter(i => !w.includes(i)), 1 << d - 1);
+        if (e.length) return { level: 2, name: 'Linie und Block', cause: w, elim: e, text: `In ${unitName(u)} liegt die ${d} sicher in ${unitName(x)}. Im Rest von ${unitName(x)} fällt sie weg.` };
+      }
+    }
+    for (const n of [2, 3]) {
+      for (let u = 0; u < 27; u++) for (const s of combos(units[u].filter(i => c[i] && pop(c[i]) <= n), n)) {
+        const m = s.reduce((a, i) => a | c[i], 0); if (pop(m) !== n) continue;
+        const e = mk(units[u].filter(i => !s.includes(i)), m);
+        if (e.length) return { level: n === 2 ? 2 : 3, name: n === 2 ? 'Paar' : 'Drilling', cause: s, elim: e, text: `In ${unitName(u)} teilen sich ${n === 2 ? 'zwei' : 'drei'} Felder die ${digits(m).join(', ')}. Überall sonst dort fallen diese Ziffern weg.` };
+      }
+      for (let u = 0; u < 27; u++) {
+        const ds = []; for (let d = 1; d <= 9; d++) { const k = units[u].filter(i => has(i, d)).length; if (k > 1 && k <= n) ds.push(d); }
+        for (const s of combos(ds, n)) {
+          const w = units[u].filter(i => s.some(d => has(i, d))); if (w.length !== n) continue;
+          const m = s.reduce((a, d) => a | 1 << d - 1, 0), e = mk(w, 511 & ~m);
+          if (e.length) return { level: n === 2 ? 2 : 3, name: n === 2 ? 'Verstecktes Paar' : 'Versteckter Drilling', cause: w, elim: e, text: `In ${unitName(u)} passen ${s.join(', ')} nur in diese ${n === 2 ? 'zwei' : 'drei'} Felder. Andere Kandidaten fallen dort weg.` };
+        }
+      }
+    }
+    const fish = n => {
+      for (let d = 1; d <= 9; d++) for (const [from, to] of [[0, 9], [9, 0]]) {
+        const pos = i => to === 9 ? i % 9 : Math.floor(i / 9);
+        const lines = []; for (let k = 0; k < 9; k++) { const w = units[from + k].filter(i => has(i, d)); if (w.length > 1 && w.length <= n) lines.push(w); }
+        for (const s of combos(lines.map((_, k) => k), n)) {
+          const w = s.flatMap(k => lines[k]), cover = [...new Set(w.map(pos))]; if (cover.length !== n) continue;
+          const e = mk(cover.flatMap(k => units[to + k]).filter(i => !w.includes(i)), 1 << d - 1);
+          if (e.length) return { level: 3, name: n === 2 ? 'X-Wing' : 'Schwertfisch', cause: w, elim: e, text: `Die ${d} steht in ${n} ${from ? 'Spalten' : 'Zeilen'} nur in denselben ${n} ${from ? 'Zeilen' : 'Spalten'}. In diesen fällt sie sonst weg.` };
+        }
+      }
+      return null;
+    };
+    const xw = fish(2); if (xw) return xw;
+    for (let p = 0; p < 81; p++) if (pop(c[p]) === 2) {
+      const two = peers[p].filter(i => pop(c[i]) === 2 && pop(c[i] & c[p]) === 1);
+      for (const [a, b] of combos(two, 2)) {
+        const z = c[a] & ~c[p]; if (z !== (c[b] & ~c[p]) || (c[a] & c[p]) === (c[b] & c[p])) continue;
+        const e = mk(peers[a].filter(i => peers[b].includes(i) && i !== p), z);
+        if (e.length) return { level: 3, name: 'XY-Wing', cause: [p, a, b], elim: e, text: `Eins der beiden Außenfelder ist sicher die ${digits(z)[0]}. Felder, die beide sehen, können sie nicht haben.` };
+      }
+    }
+    return fish(3);
+  }
+  function place(v, c, i, d) { v[i] = d; c[i] = 0; for (const p of peers[i]) c[p] &= ~(1 << d - 1); }
+  function grade(p) { // 1 = nur Einzelne, 2 = Paare/Linien, 3 = schwere Techniken, 4 = mehr nötig
+    const v = p.slice(), c = candidates(v); let top = 1;
+    while (v.includes(0)) {
+      const s = nextStep(v, c); if (!s) return 4;
+      top = Math.max(top, s.level);
+      if (s.place) place(v, c, ...s.place); else for (const [i, d] of s.elim) c[i] &= ~(1 << d - 1);
+    }
+    return top;
+  }
+  const WANT = [1, 1, 2, 3, 4];
+  function generate(level, ms) {
+    const end = Date.now() + ms;
+    do {
+      const sol = search(new Array(81).fill(0), 1, true).sol, p = sol.slice();
+      const goal = level === 0 ? 38 + Math.floor(Math.random() * 5) : level === 1 ? 28 + Math.floor(Math.random() * 5) : 0;
+      let left = 81;
+      for (const i of shuffle([...Array(41).keys()])) { // punktsymmetrisch ausdünnen
+        if (left <= goal) break;
+        const j = 80 - i, a = p[i], b = p[j]; p[i] = p[j] = 0;
+        if (search(p, 2).n === 1) left -= i === j ? 1 : 2; else { p[i] = a; p[j] = b; }
+      }
+      if (level > 2) for (const i of shuffle([...Array(81).keys()])) if (p[i]) { const a = p[i]; p[i] = 0; if (search(p, 2).n !== 1) p[i] = a; }
+      if (level === 1 && p.filter(Boolean).length > 34) continue;
+      if (grade(p) === WANT[level]) return { level, puzzle: p, sol };
+    } while (Date.now() < end);
+    return null;
+  }
+  return { generate, grade, search, candidates, nextStep, place, peers, digits, units, unitName, boxOf };
+}
+const E = engine(), bit = d => 1 << d - 1, $ = id => document.getElementById(id);
+const LEVELS = [['Leicht', 'Viele Vorgaben, zum Entspannen'], ['Mittel', 'Wenige Vorgaben, jeder Schritt direkt zu sehen'], ['Schwer', 'Notizen nötig: Paare und Linien'], ['Experte', 'Drillinge, X-Wing und Co.'], ['Extrem', 'Übliche Techniken allein reichen nicht']];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('sudoku.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('sudoku.' + k, JSON.stringify(v)); } catch { /* geht auch ohne Speicher */ } }
+};
+const OPTS = [['errors', 'Falsche Ziffern sofort zeigen', true], ['peers', 'Zeile, Spalte und Block hervorheben', true], ['same', 'Gleiche Ziffern hervorheben', true], ['clean', 'Notizen beim Eintragen automatisch aufräumen', true], ['count', 'Verbleibende Anzahl je Ziffer zeigen', true], ['timer', 'Zeit anzeigen', true], ['first', 'Erst Ziffer wählen, dann Felder antippen', false]];
+const opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {}));
+
+let G = null, sel = [], mode = 'value', active = 0, lit = 0, paused = false, flagged = new Set(), tip = null, undo = [], redo = [];
+const board = $('board'), cells = [], keys = [];
+
+/* ---------- Vorrat an Rätseln ---------- */
+const ready = [[], [], [], [], []], waiting = [];
+let worker = null;
+try {
+  worker = new Worker(URL.createObjectURL(new Blob([`'use strict';const E=(${engine})();onmessage=e=>postMessage({level:e.data,p:E.generate(e.data,20000)});`], { type: 'text/javascript' })));
+  worker.onmessage = e => {
+    const { level, p } = e.data, k = waiting.indexOf(level);
+    if (k >= 0) { if (p) { waiting.splice(k, 1); start(p); worker.postMessage(level); } else worker.postMessage(level); return; }
+    if (p) ready[level].push(p);
+  };
+  worker.onerror = () => { worker = null; const l = waiting.pop(); if (l !== undefined) request(l); }; // ohne Worker direkt erzeugen
+} catch { worker = null; }
+function request(level) {
+  if (ready[level].length) { start(ready[level].pop()); if (worker) worker.postMessage(level); return; }
+  if (worker) { waiting.length = 0; waiting.push(level); say('Rätsel wird erstellt …'); worker.postMessage(level); return; }
+  say('Rätsel wird erstellt …');
+  setTimeout(function again() { const p = E.generate(level, 1500); if (p) start(p); else setTimeout(again, 30); }, 30);
+}
+
+/* ---------- Spiel ---------- */
+function start(p) {
+  stopFireworks();
+  G = { level: p.level, puzzle: p.puzzle, sol: p.sol, val: p.puzzle.slice(), notes: Array(81).fill(0), color: Array(81).fill(0), cut: {}, time: 0, bad: 0, tips: 0, done: false, begun: false };
+  undo = []; redo = []; sel = [G.val.indexOf(0)]; active = 0; lit = 0; flagged.clear(); tip = null; plan = null; paused = false;
+  setMode('value'); say(''); save(); render();
+}
+const snap = () => JSON.stringify([G.val, G.notes, G.color, G.cut]);
+function change(fn) {
+  if (G.done || paused) return;
+  const before = snap(); fn();
+  if (snap() === before) return render();
+  undo.push(before); if (undo.length > 200) undo.shift(); redo = [];
+  if (!G.begun) { G.begun = true; stat(s => s.played++); }
+  tip = null; say(''); after();
+}
+function after() {
+  for (const i of [...flagged]) if (G.val[i] === 0 || G.val[i] === G.sol[i]) flagged.delete(i);
+  if (!G.val.includes(0)) {
+    const wrong = G.val.filter((d, i) => d !== G.sol[i]).length;
+    if (!wrong) win(); else say(wrong === 1 ? 'Alles gefüllt, aber ein Feld stimmt noch nicht.' : `Alles gefüllt, aber ${wrong} Felder stimmen noch nicht.`, 'Zeigen', check);
+  }
+  save(); render();
+}
+function travel(from, to) {
+  if (!from.length || G.done || paused) return;
+  to.push(snap()); [G.val, G.notes, G.color, G.cut = {}] = JSON.parse(from.pop()); tip = null; flagged.clear(); say(''); after();
+}
+const open = i => !G.puzzle[i];
+function put(i, d) {
+  const old = G.val[i], back = G.cut[i] || [];
+  G.val[i] = d; flagged.delete(i); delete G.cut[i];
+  if (old) for (const p of back) { // Notizen zurückholen, die die alte Ziffer verdrängt hatte
+    const other = E.peers[p].find(q => G.val[q] === old);
+    if (other === undefined) G.notes[p] |= bit(old); else if (open(other)) (G.cut[other] = G.cut[other] || []).push(p);
+  }
+  if (d && !lit) lit = d;
+  if (!d) return; // eigene Notizen des Feldes bleiben unter der Ziffer erhalten
+  if (opt.clean) for (const p of E.peers[i]) if (G.notes[p] & bit(d)) { G.notes[p] &= ~bit(d); (G.cut[i] = G.cut[i] || []).push(p); }
+  if (opt.errors && d !== G.sol[i]) G.bad++;
+}
+function enter(d, asNote) {
+  if (mode === 'color') return;
+  const t = sel.filter(open); if (!t.length) return say('Wähle zuerst ein freies Feld.');
+  change(() => {
+    if (asNote || mode === 'note' || t.length > 1) {
+      const e = t.filter(i => !G.val[i]), all = e.every(i => G.notes[i] & bit(d));
+      e.forEach(i => { G.notes[i] = all ? G.notes[i] & ~bit(d) : G.notes[i] | bit(d); for (const q of E.peers[i]) if (G.val[q] === d && G.cut[q]) G.cut[q] = G.cut[q].filter(x => x !== i); });
+    } else put(t[0], G.val[t[0]] === d ? 0 : d);
+  });
+}
+function clearCells() {
+  change(() => sel.forEach(i => {
+    if (mode === 'color') G.color[i] = 0;
+    else if (open(i)) { if (G.val[i]) put(i, 0); else G.notes[i] = 0; }
+  }));
+}
+function paintColor(k) { change(() => { const all = sel.every(i => G.color[i] === k); sel.forEach(i => { G.color[i] = all ? 0 : k; }); }); }
+function fillNotes() { change(() => { const c = E.candidates(G.val); for (let i = 0; i < 81; i++) if (!G.val[i]) { G.notes[i] = c[i]; for (const q of E.peers[i]) if (G.val[q] && open(q)) { const l = G.cut[q] = G.cut[q] || []; if (!l.includes(i)) l.push(i); } } }); }
+function check() {
+  if (paused) return;
+  flagged = new Set(G.val.map((d, i) => d && d !== G.sol[i] ? i : -1).filter(i => i >= 0)); tip = null;
+  say(flagged.size ? (flagged.size === 1 ? 'Ein Feld ist falsch.' : flagged.size + ' Felder sind falsch.') : 'Bisher ist alles richtig.'); render();
+}
+
+/* ---------- Tipp ---------- */
+const IDEAS = {
+  'Einziger Platz': 'Welche Ziffer passt in einer Zeile, Spalte oder einem Block nur noch in ein Feld?',
+  'Einziger Kandidat': 'Welches Feld lässt nur noch eine Ziffer zu?',
+  'Block und Linie': 'Liegen alle Kandidaten einer Ziffer in einem Block auf derselben Linie?',
+  'Linie und Block': 'Liegen alle Kandidaten einer Ziffer in einer Linie im selben Block?',
+  'Paar': 'Haben zwei Felder genau dieselben zwei Kandidaten?',
+  'Drilling': 'Teilen sich drei Felder dieselben drei Kandidaten?',
+  'Verstecktes Paar': 'Gibt es zwei Ziffern, die nur in dieselben zwei Felder passen?',
+  'Versteckter Drilling': 'Gibt es drei Ziffern, die nur in dieselben drei Felder passen?',
+  'X-Wing': 'Steht eine Ziffer in zwei Linien nur an denselben zwei Stellen?',
+  'Schwertfisch': 'Steht eine Ziffer in drei Linien nur an denselben drei Stellen?',
+  'XY-Wing': 'Such drei Felder mit je zwei Kandidaten, die ineinandergreifen.',
+  'Ausprobieren': 'Die üblichen Techniken reichen nicht. Probier ein Feld mit wenigen Kandidaten aus.'
+};
+let plan = null; // aktueller Tipp: { key, stage, step, cand } bleibt gleich, bis sich das Gitter ändert
+function findStep() {
+  const wrong = G.val.map((d, i) => d && d !== G.sol[i] ? i : -1).filter(i => i >= 0);
+  if (wrong.length) return { wrong };
+  const c = E.candidates(G.val).map((m, i) => G.notes[i] & bit(G.sol[i]) && !G.val[i] ? m & G.notes[i] : m); // eigene Notizen zählen, wenn sie stimmen
+  let s = E.nextStep(G.val, c);
+  if (!s) { const i = G.val.map((d, k) => d ? [99, k] : [E.digits(c[k]).length, k]).sort((a, b) => a[0] - b[0])[0][1]; s = { name: 'Ausprobieren', cause: [], place: [i, G.sol[i]], text: `In diesem Feld steht die ${G.sol[i]}.` }; }
+  s.target = s.place ? [s.place[0]] : [...new Set(s.elim.map(e => e[0]))];
+  const cells = s.cause.length ? s.cause : s.target, order = [...E.units.keys()].sort((a, b) => (b > 17) - (a > 17)); // Bereich: gemeinsamer Block, sonst Linie, sonst mehrere Blöcke
+  const u = order.find(k => cells.every(i => E.units[k].includes(i)));
+  if (u !== undefined) { s.area = E.units[u]; s.where = E.unitName(u); } else { const b = [...new Set(cells.map(E.boxOf))].sort((x, y) => x - y); s.area = b.flatMap(k => E.units[18 + k]); s.where = 'die Blöcke ' + b.map(k => k + 1).join(', '); }
+  return { step: s, cand: c };
+}
+function hint() {
+  if (G.done || paused || !G.val.includes(0) && G.val.every((d, i) => d === G.sol[i])) return;
+  const key = snap();
+  if (!plan || plan.key !== key) { plan = { key, stage: 0, ...findStep() }; G.tips++; }
+  if (plan.wrong) {
+    plan.stage = Math.min(2, plan.stage + 1); const w = plan.wrong, n = w.length === 1 ? 'Ein Feld ist falsch.' : w.length + ' Felder sind falsch.';
+    if (plan.stage < 2) { tip = null; say(n, 'Zeigen', hint); } else { tip = { cause: [], target: w }; flagged = new Set(w); say(n, 'Entfernen', () => change(() => w.forEach(i => put(i, 0)))); }
+    return render();
+  }
+  const s = plan.step, stage = plan.stage = Math.min(4, plan.stage + 1);
+  if (stage === 1) { tip = null; say(`${s.name}: ${IDEAS[s.name]}`, 'Mehr', hint); }
+  else if (stage === 2) { tip = { cause: s.area, target: [] }; say(`Schau dir ${s.where} genauer an.`, 'Mehr', hint); }
+  else if (stage === 3) { tip = { cause: s.elim ? s.cause : [], target: s.target }; say(s.place ? 'Dieses Feld lässt sich bestimmen.' : 'In den markierten Feldern fallen Kandidaten weg.', 'Mehr', hint); }
+  else if (s.place) { const [i, d] = s.place; sel = [i]; tip = { cause: s.cause, target: [i] }; say(`${s.text} Es ist die ${d}.`, 'Eintragen', () => change(() => put(i, d))); }
+  else { tip = { cause: s.cause, target: s.target, cut: s.elim, show: plan.cand }; const c = plan.cand; say(s.text, 'Notizen anpassen', () => change(() => s.target.forEach(i => { G.notes[i] = s.elim.reduce((m, [k, d]) => k === i ? m & ~bit(d) : m, c[i]); }))); }
+  save(); render();
+}
+
+/* ---------- Anzeige ---------- */
+function say(text, label, fn) {
+  const m = $('msg'); m.replaceChildren();
+  if (text) { const s = document.createElement('span'); s.textContent = text; m.append(s); }
+  if (label) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; m.append(b); }
+}
+const clock = t => (t >= 3600 ? Math.floor(t / 3600) + ':' + String(Math.floor(t / 60) % 60).padStart(2, '0') : Math.floor(t / 60)) + ':' + String(t % 60).padStart(2, '0');
+function showTime() { $('time').textContent = opt.timer ? clock(G.time) : ''; }
+function render() {
+  if (!G) return;
+  const one = sel.length === 1 ? sel[0] : -1, hi = !opt.same || G.done ? 0 : opt.first && active ? active : lit; // bleibt stehen, bis eine andere Ziffer angetippt wird
+  const near = new Set(opt.peers && one >= 0 && !paused ? E.peers[one] : []), selSet = new Set(sel);
+  for (let i = 0; i < 81; i++) {
+    const d = G.val[i], dup = d && E.peers[i].some(p => G.val[p] === d);
+    let cls = 'c' + (i % 3 === 2 ? ' r' : '') + (Math.floor(i / 9) % 3 === 2 ? ' b' : '') + (i % 9 === 8 ? ' x' : '') + (i > 71 ? ' y' : '');
+    cls += G.puzzle[i] ? ' given' : d ? ' mine' : '';
+    if (!paused) {
+      if (near.has(i)) cls += ' peer';
+      if (d && d === hi) cls += ' same';
+      if (G.color[i]) cls += ' m' + G.color[i];
+      if (d && !G.puzzle[i] && (dup || flagged.has(i) || opt.errors && d !== G.sol[i])) cls += ' err';
+      if (selSet.has(i)) cls += ' sel';
+      if (tip && tip.cause.includes(i)) cls += ' hc';
+      if (tip && tip.target.includes(i)) cls += ' ht';
+    }
+    if (cells[i].className !== cls) cells[i].className = cls;
+    let html = '';
+    if (d) html = `<span>${d}</span>`;
+    else {
+      const cut = tip && tip.cut ? tip.cut.filter(e => e[0] === i).map(e => e[1]) : [];
+      const m = tip && tip.show && (cut.length || tip.cause.includes(i)) ? tip.show[i] : G.notes[i];
+      if (m) { html = '<div class="n">'; for (let k = 1; k <= 9; k++) html += `<span class="${cut.includes(k) ? 'cut' : k === hi ? 'on' : ''}">${m & bit(k) ? k : ''}</span>`; html += '</div>'; }
+    }
+    if (keys[i] !== html) { keys[i] = html; cells[i].innerHTML = html; }
+    const label = `Zeile ${Math.floor(i / 9) + 1}, Spalte ${i % 9 + 1}, ${paused ? 'verdeckt' : d || (G.notes[i] ? 'Notizen ' + E.digits(G.notes[i]).join(' ') : 'leer')}`;
+    if (cells[i].getAttribute('aria-label') !== label) cells[i].setAttribute('aria-label', label);
+    cells[i].setAttribute('aria-selected', selSet.has(i));
+  }
+  board.classList.toggle('paused', paused); $('cover').hidden = !paused;
+  for (let d = 1; d <= 9; d++) {
+    const left = 9 - G.val.filter(x => x === d).length, b = $('p' + d);
+    b.disabled = left <= 0; b.classList.toggle('act', opt.first && active === d);
+    b.lastChild.textContent = opt.count ? Math.max(0, left) : '';
+  }
+  $('lvlName').textContent = LEVELS[G.level][0]; $('err').textContent = opt.errors ? `Fehler ${G.bad}` : ''; showTime();
+  $('tUndo').disabled = !undo.length || G.done; $('tRedo').disabled = !redo.length || G.done;
+  for (const t of ['tClear', 'tAuto', 'tHint']) $(t).disabled = G.done || paused;
+  $('bPause').disabled = G.done;
+}
+function setMode(m) {
+  mode = m; $('tNote').setAttribute('aria-pressed', m === 'note'); $('tColor').setAttribute('aria-pressed', m === 'color');
+  $('pad').hidden = m === 'color'; $('colors').hidden = m !== 'color'; $('pad').classList.toggle('note', m === 'note');
+}
+function setPause(p) { if (!G || G.done) return; paused = p; tip = null; say(''); save(); render(); }
+
+/* ---------- Speichern und Statistik ---------- */
+let saveTimer = 0;
+function saveNow() { clearTimeout(saveTimer); if (G) store.set('game', { G, undo: undo.slice(-60) }); }
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
+function stat(fn) { const all = store.get('stats', {}), s = all[G.level] || { played: 0, won: 0, best: null, sum: 0 }; fn(s); all[G.level] = s; store.set('stats', all); }
+function showStats() {
+  const all = store.get('stats', {});
+  $('stats').innerHTML = '<tr><th>Stufe</th><th>Begonnen</th><th>Gelöst</th><th>Bestzeit</th><th>Schnitt</th></tr>' + LEVELS.map((l, k) => { const s = all[k] || {}; return `<tr><td>${l[0]}</td><td>${s.played || 0}</td><td>${s.won || 0}</td><td>${s.best == null ? '–' : clock(s.best)}</td><td>${s.won ? clock(Math.round(s.sum / s.won)) : '–'}</td></tr>`; }).join('');
+  $('dStats').showModal();
+}
+function win() {
+  G.done = true; sel = []; tip = null; flagged.clear();
+  let best = false;
+  stat(s => { s.won++; s.sum += G.time; if (s.best === null || G.time < s.best) { best = s.best !== null; s.best = G.time; } });
+  $('winText').textContent = `${LEVELS[G.level][0]} in ${clock(G.time)}${best ? ', neue Bestzeit' : ''}. Tipps: ${G.tips}${opt.errors ? ', Fehler: ' + G.bad : ''}.`;
+  fireworks();
+  setTimeout(() => { if (G.done && !document.querySelector('dialog[open]')) $('dWin').showModal(); }, 900);
+}
+let fw = null;
+function fireworks() {
+  stopFireworks();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.createElement('canvas'); cv.id = 'fx'; document.body.append(cv);
+  const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio || 1, 1.5), g = cv.getContext('2d');
+  cv.width = W * k; cv.height = H * k; g.scale(k, k); g.lineCap = 'round';
+  const rnd = (a, b) => a + Math.random() * (b - a), me = {}; fw = { me, cv };
+  let sparks = [], next = 0, t = 0, prev = performance.now();
+  (function frame() {
+    if (!fw || fw.me !== me) return;
+    const now = performance.now(), dt = Math.min(.05, (now - prev) / 1000); prev = now; t += dt;
+    if (t >= next && t < 9) {
+      next = t + rnd(.2, .5); const x = rnd(W * .1, W * .9), y = rnd(H * .1, H * .55), hue = rnd(0, 360);
+      for (let i = 0; i < 70; i++) { const a = rnd(0, 6.283), v = rnd(60, 360); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: rnd(.8, 1.7), c: `hsl(${hue + rnd(-20, 20)} 100% ${rnd(46, 60)}%)` }); }
+    }
+    g.clearRect(0, 0, W, H); g.lineWidth = 3.5;
+    for (const p of sparks) {
+      const f = Math.pow(.2, dt); p.vx *= f; p.vy = p.vy * f + 180 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.age += dt;
+      g.globalAlpha = Math.max(0, 1 - p.age / p.life); g.strokeStyle = p.c; g.beginPath(); g.moveTo(p.x - p.vx * .045, p.y - p.vy * .045); g.lineTo(p.x, p.y); g.stroke();
+    }
+    sparks = sparks.filter(p => p.age < p.life);
+    if (t > 9 && !sparks.length) stopFireworks(); else requestAnimationFrame(frame);
+  })();
+}
+function stopFireworks() { if (fw) { fw.cv.remove(); fw = null; } }
+
+/* ---------- Bedienung ---------- */
+for (let i = 0; i < 81; i++) { const c = document.createElement('div'); c.className = 'c'; c.dataset.i = i; c.setAttribute('role', 'gridcell'); board.append(c); cells.push(c); keys.push(''); }
+{ const c = document.createElement('div'); c.className = 'cover'; c.id = 'cover'; c.hidden = true; c.textContent = 'Pause. Antippen zum Weiterspielen.'; board.append(c); }
+for (let d = 1; d <= 9; d++) {
+  const b = document.createElement('button'); b.id = 'p' + d; b.innerHTML = `${d}<small></small>`; b.setAttribute('aria-label', 'Ziffer ' + d);
+  b.onclick = () => { if (opt.first) { active = active === d ? 0 : d; render(); } else enter(d); }; $('pad').append(b);
+}
+['Rot', 'Gelb', 'Grün', 'Blau', 'Lila', 'Grau'].forEach((n, k) => { const b = document.createElement('button'); b.id = 'col' + (k + 1); b.setAttribute('aria-label', 'Markieren: ' + n); b.style.background = `var(--m${k + 1})`; b.onclick = () => paintColor(k + 1); $('colors').append(b); });
+{ const b = document.createElement('button'); b.id = 'col0'; b.textContent = '×'; b.setAttribute('aria-label', 'Alle Farben entfernen'); b.onclick = () => change(() => G.color.fill(0)); $('colors').append(b); }
+
+let dragging = false, dragged = false, pressed = -1;
+const cellAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), c = el && el.closest('.c'); return c ? +c.dataset.i : -1; };
+board.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault(); board.focus({ preventScroll: true });
+  if (paused) return setPause(false);
+  if (G.done) return;
+  const i = cellAt(e); if (i < 0) return;
+  if (G.val[i]) lit = lit === G.val[i] && sel.length === 1 && sel[0] === i ? 0 : G.val[i]; // nochmal antippen schaltet aus
+  dragging = true; dragged = false; pressed = i; if (tip) { tip = null; say(''); }
+  sel = e.ctrlKey || e.metaKey || e.shiftKey ? (sel.includes(i) ? sel.filter(k => k !== i) : [...sel, i]) : [i];
+  render();
+});
+board.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const i = cellAt(e);
+  if (i >= 0 && i !== pressed) dragged = true;
+  if (i >= 0 && dragged && !sel.includes(i)) { sel = [...sel, i]; render(); }
+});
+function drop(e) {
+  if (!dragging) return;
+  dragging = false;
+  if (e.type === 'pointercancel' || dragged || !opt.first || !active || mode === 'color' || e.ctrlKey || e.shiftKey) return;
+  const i = pressed, d = G.val[i];
+  if (d && (d !== active || !open(i))) { active = d; return render(); } // gefülltes Feld: diese Ziffer übernehmen
+  enter(active);
+}
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+
+$('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo);
+$('tClear').onclick = clearCells; $('tAuto').onclick = fillNotes; $('tHint').onclick = hint;
+$('tNote').onclick = () => setMode(mode === 'note' ? 'value' : 'note'); $('tColor').onclick = () => setMode(mode === 'color' ? 'value' : 'color');
+$('bPause').onclick = () => setPause(!paused);
+const newDialog = () => { $('newWarn').hidden = !G || G.done || !G.begun; $('dNew').showModal(); };
+$('bNew').onclick = newDialog; $('wNew').onclick = () => { $('dWin').close(); newDialog(); };
+LEVELS.forEach((l, k) => { const b = document.createElement('button'); b.id = 'lvl' + k; b.className = 'lvl'; b.innerHTML = `<b>${l[0]}</b><small>${l[1]}</small>`; b.onclick = () => { $('dNew').close(); store.set('level', k); request(k); }; $('levels').append(b); });
+OPTS.forEach(([k, text]) => { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" id="o-${k}"><span>${text}</span>`; const c = l.firstChild; c.checked = opt[k]; c.onchange = () => { opt[k] = c.checked; active = 0; store.set('opt', opt); render(); }; $('opts').append(l); });
+$('bMenu').onclick = () => $('dMenu').showModal();
+$('mCheck').onclick = () => { $('dMenu').close(); check(); }; $('mStats').onclick = () => { $('dMenu').close(); showStats(); };
+$('mHelp').onclick = () => { $('dMenu').close(); $('dHelp').showModal(); }; $('mReset').onclick = () => { $('dMenu').close(); $('dReset').showModal(); };
+$('rYes').onclick = () => { $('dReset').close(); start({ level: G.level, puzzle: G.puzzle, sol: G.sol }); };
+$('dWin').addEventListener('close', stopFireworks);
+document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
+addEventListener('keydown', e => {
+  if (!G || document.querySelector('dialog[open]')) return;
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey, num = /^(Digit|Numpad)([0-9])$/.exec(e.code);
+  if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
+  if (ctrl && k.toLowerCase() === 'y') { e.preventDefault(); return travel(redo, undo); }
+  if (ctrl || e.altKey) return;
+  if (num && num[2] !== '0' && (e.shiftKey || /[1-9]/.test(k))) { e.preventDefault(); const d = +num[2]; if (mode === 'color') { if (d < 7) paintColor(d); } else if (opt.first && !e.shiftKey) { active = active === d ? 0 : d; render(); } else enter(d, e.shiftKey); return; }
+  const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
+  if (step) {
+    e.preventDefault(); if (G.done || paused) return;
+    const f = sel.length ? sel[sel.length - 1] : 40, i = (Math.floor(f / 9) + step[0] + 9) % 9 * 9 + (f % 9 + step[1] + 9) % 9;
+    if (G.val[i]) lit = G.val[i];
+    sel = e.shiftKey ? [...sel.filter(x => x !== i), i] : [i]; if (tip) { tip = null; say(''); } return render();
+  }
+  if (k === 'Backspace' || k === 'Delete' || k === '0') { e.preventDefault(); clearCells(); }
+  else if (k === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); setMode(mode === 'note' ? 'value' : 'note'); }
+  else if (k.toLowerCase() === 'n') setMode(mode === 'note' ? 'value' : 'note');
+  else if (k.toLowerCase() === 'h') hint();
+  else if (k.toLowerCase() === 'p') setPause(!paused);
+});
+setInterval(() => { if (G && !G.done && !paused && !document.hidden && !document.querySelector('dialog[open]')) { G.time++; showTime(); if (G.time % 10 === 0) save(); } }, 1000);
+addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+
+function valid(s) {
+  try { const g = s.G; return !g.done && g.level >= 0 && g.level < 5 && ['puzzle', 'sol', 'val', 'notes', 'color'].every(k => Array.isArray(g[k]) && g[k].length === 81 && g[k].every(Number.isInteger)) && E.search(g.puzzle, 2).n === 1; } catch { return false; }
+}
+const saved = store.get('game', null);
+if (valid(saved)) { G = saved.G; if (!G.cut || typeof G.cut !== 'object') G.cut = {}; undo = Array.isArray(saved.undo) ? saved.undo : []; sel = [Math.max(0, G.val.indexOf(0))]; setMode('value'); render(); }
+else { start(E.generate(0, 3000) || E.generate(0, 8000)); say('Feld antippen, dann Ziffer. Wischen wählt mehrere Felder.'); }
+if (worker) { const l = store.get('level', 1); [l, 0, 1, 2, 3, 4].filter((x, k, a) => a.indexOf(x) === k).forEach(x => worker.postMessage(x)); }
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
+</body>
+</html>
