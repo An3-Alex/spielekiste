@@ -29,7 +29,8 @@
   .c.hl { outline: 3px dashed var(--good); outline-offset: -3px; z-index: 3; } .c.ht { outline: 4px solid var(--good); outline-offset: -4px; z-index: 3; } .c.bad .tok { box-shadow: 0 0 0 3px var(--bad); }
   .tok { position: relative; border-radius: 50%; background: var(--pc); padding: 2px; font: 800 15px/1 var(--font); } .tok svg { display: block; width: 100%; height: 100%; border-radius: 50%; } .tok i { position: absolute; right: -4px; bottom: -4px; min-width: 1.45em; height: 1.45em; display: grid; place-items: center; border-radius: 50%; background: var(--pc); color: #fff; font-style: normal; font-size: .82em; border: 1.5px solid #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
   .c .tok { position: absolute; inset: 7%; z-index: 3; font-size: calc(32cqw / var(--n)); box-shadow: 0 2px 5px rgba(0, 0, 0, .5); } .c .tok.sel { box-shadow: 0 0 0 3px var(--accent); }
-  .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; } .tools button { padding: 5px 0 4px; min-height: 52px; font-size: 12.5px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center; gap: 3px; } .tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
+  .x.a { inset: 33% !important; opacity: .55; } .ns { position: absolute; inset: 3%; z-index: 2; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2%; place-items: center; } .ns i { width: 96%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--pc); color: #fff; font: 800 calc(21cqw / var(--n))/1 var(--font); border: 1px solid rgba(255, 255, 255, .75); } .c:has(> .rn) .ns { inset: 26% 3% 3%; } .ns i.me { box-shadow: 0 0 0 2px var(--accent); }
+  .tools { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; } .tools button { padding: 5px 0 4px; letter-spacing: -.2px; min-height: 52px; font-size: 12.5px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center; gap: 3px; } .tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
   #msg { min-height: 0; font-size: 16.5px; color: var(--fg); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; text-align: center; } #msg:empty { display: none; } #msg button { min-height: 34px; padding: 3px 12px; }
   #people { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 4px; }
   .p { display: flex; gap: 10px; align-items: center; background: var(--card); border: 2px solid transparent; border-radius: 10px; padding: 6px 10px; cursor: pointer; text-align: left; } .p .tok { flex: none; width: 48px; height: 48px; } .p.sel { border-color: var(--accent); } .p.set .tok { opacity: .45; } .p div { min-width: 0; } .p b { font-weight: 650; font-size: 16.5px; } .p p { margin: 0; color: var(--fg); font-size: 16.5px; line-height: 1.3; } .p.done p { opacity: .45; text-decoration: line-through; }
@@ -57,6 +58,7 @@
   <div class="gridwrap"><div id="grid" role="grid" aria-label="Grundriss"></div></div>
   <div class="tools">
     <button id="tSet" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>Setzen</button>
+    <button id="tN" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></svg>Notiz</button>
     <button id="tX" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Kreuz</button>
     <button id="tClear"><svg class="i" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/></svg>Löschen</button>
     <button id="tUndo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Zurück</button>
@@ -72,7 +74,7 @@
   <p>In jeder Zeile und jeder Spalte steht genau eine Person. Auf Möbeln, auf denen man nicht sitzen, liegen oder stehen kann, ist niemand.</p>
   <p>Alle Hinweise stimmen. „Neben“ heißt: direkt darüber, darunter, links oder rechts und im selben Raum. Norden ist oben.</p>
   <p>Das Opfer war mit genau einer anderen Person im Raum. Die hat es getan. Stell alle auf und klag an.</p>
-  <p>Person wählen, dann Feld antippen. „Kreuz“ markiert, wo jemand nicht sein kann, und gilt nur für die gewählte Person. Die gewählte Person nochmal antippen hakt ihren Hinweis ab.</p>
+  <p>Person wählen, dann Feld antippen. „Notiz“ merkt sich mögliche Felder einer Person. „Kreuz“ markiert, wo jemand nicht sein kann, und gilt nur für die gewählte Person. Die gewählte Person nochmal antippen hakt ihren Hinweis ab.</p>
   <div class="row"><button data-close class="primary">Los</button></div></dialog>
 <dialog id="dAcc"><h2>Wer war es?</h2><div class="stack" id="accList"></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
 <dialog id="dStats"><h2>Statistik</h2><table id="stats"></table><div class="row"><button data-close class="primary">Schließen</button></div></dialog>
@@ -266,21 +268,25 @@ function makeCase(level) {
 }
 
 /* ---------- Spiel ---------- */
-const OPTS = [['auto', 'Zeilen und Spalten gesetzter Personen abdunkeln', true], ['wrong', 'Falsche Plätze sofort zeigen', false], ['timer', 'Zeit anzeigen', true]], opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {}));
+const OPTS = [['auto', 'Kreuze in Zeile und Spalte automatisch setzen', true], ['wrong', 'Falsche Plätze sofort zeigen', false], ['timer', 'Zeit anzeigen', true]], opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {}));
 let F = null, S = null, sp = 0, mode = 'set', undo = [], redo = [], tip = null, plan = null, cells = [];
-function start(f) { F = f; S = { pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
-const snap = () => JSON.stringify([S.pos, S.x, S.done]);
+function start(f) { F = f; S = { pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), n: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
+const snap = () => JSON.stringify([S.pos, S.x, S.done, S.n]);
 function change(fn) { if (S.over) return; const b = snap(); fn(); if (snap() === b) return render(); undo.push(b); if (undo.length > 150) undo.shift(); redo = []; tip = null; say(''); save(); render(); }
-function travel(a, b) { if (!a.length || S.over) return; b.push(snap()); [S.pos, S.x, S.done] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
+function travel(a, b) { if (!a.length || S.over) return; b.push(snap()); [S.pos, S.x, S.done, S.n = S.pos.map(() => [])] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
 function tapCell(i) {
   if (S.over) return; const on = S.pos.indexOf(i);
-  if (mode === 'x') { if (on >= 0) { sp = on; return render(); } return change(() => { const l = S.x[sp], k = l.indexOf(i); if (k >= 0) l.splice(k, 1); else l.push(i); }); }
+  if (mode !== 'set') { // Notiz oder Kreuz für die gewählte Person
+    if (on >= 0) { sp = on; scrollTo(sp); return render(); } if (!free(F, i) || crossed(i)) return;
+    return change(() => { const flip = (l, only) => { const k = l.indexOf(i); if (k >= 0) l.splice(k, 1); else if (!only) l.push(i); }; flip(mode === 'x' ? S.x[sp] : S.n[sp]); flip(mode === 'x' ? S.n[sp] : S.x[sp], true); });
+  }
   if (on >= 0 && on !== sp) { sp = on; scrollTo(sp); return render(); }
   if (!free(F, i)) return say('Auf diesem Möbel ist niemand.');
   change(() => { if (on === sp) S.pos[sp] = -1; else { S.pos[sp] = i; S.run = true; const k = S.x[sp].indexOf(i); if (k >= 0) S.x[sp].splice(k, 1); } });
 }
 function scrollTo(p) { const e = $('people').children[p]; if (e) e.scrollIntoView({ block: 'nearest' }); }
-function blocked(p, i) { return !free(F, i) || opt.auto && S.pos.some((j, o) => o !== p && j >= 0 && j !== i && (row(F, i) === row(F, j) || col(F, i) === col(F, j))); }
+// In Zeile und Spalte einer gesetzten Person kann niemand mehr stehen; die Kreuze verschwinden mit der Person wieder
+function crossed(i) { return opt.auto && free(F, i) && S.pos.some(j => j >= 0 && j !== i && (row(F, i) === row(F, j) || col(F, i) === col(F, j))); }
 const RULE = { lines: 'Zeilen und Spalten von schon feststehenden Personen fallen weg.', row: 'In einer Zeile kann sonst niemand stehen.', col: 'In einer Spalte kann sonst niemand stehen.', prow: 'Zwei oder drei andere Personen belegen zusammen ebenso viele Zeilen.', pcol: 'Zwei oder drei andere Personen belegen zusammen ebenso viele Spalten.' };
 function hint() {
   if (S.over) return; const key = JSON.stringify(S.pos);
@@ -325,12 +331,13 @@ function showTime() { $('sub').textContent = `${LEVELS[F.level][0]}, Fall ${F.no
 function render() {
   if (!F) return;
   cells.forEach((c, i) => {
-    const on = S.pos.indexOf(i), dim = !S.over && on < 0 && blocked(sp, i) && free(F, i); let cls = c.className.replace(/ (dim|hl|ht|bad)\b/g, ''); if (dim) cls += ' dim'; if (tip && tip.area.includes(i)) cls += ' hl'; if (tip && tip.target.includes(i)) cls += ' ht'; if (on >= 0 && opt.wrong && i !== F.sol[on]) cls += ' bad'; if (c.className !== cls) c.className = cls;
-    const p = on >= 0 ? F.people[on] : null, html = p ? `<div class="tok${on === sp && !S.over ? ' sel' : ''}" style="--pc:${p.color}">${tokInner(p)}</div>` : S.x[sp].includes(i) && !S.over ? '<div class="x"></div>' : ''; const d = c.lastChild; if (d._h !== html) { d._h = html; d.innerHTML = html; }
+    const on = S.pos.indexOf(i), dim = !S.over && on < 0 && crossed(i); let cls = c.className.replace(/ (dim|hl|ht|bad)\b/g, ''); if (dim) cls += ' dim'; if (tip && tip.area.includes(i)) cls += ' hl'; if (tip && tip.target.includes(i)) cls += ' ht'; if (on >= 0 && opt.wrong && i !== F.sol[on]) cls += ' bad'; if (c.className !== cls) c.className = cls;
+    const p = on >= 0 ? F.people[on] : null, html = p ? `<div class="tok${on === sp && !S.over ? ' sel' : ''}" style="--pc:${p.color}">${tokInner(p)}</div>` : S.over ? '' : dim ? '<div class="x a"></div>' : notes(i) + (S.x[sp].includes(i) ? '<div class="x"></div>' : ''); const d = c.lastChild; if (d._h !== html) { d._h = html; d.innerHTML = html; }
   });
   [...$('people').children].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : ''); });
-  $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tClear').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; showTime();
+  $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tN').setAttribute('aria-pressed', mode === 'n'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tClear').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; showTime();
 }
+function notes(i) { const l = F.people.map((p, k) => S.pos[k] < 0 && S.n[k].includes(i) ? `<i class="${k === sp ? 'me' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</i>` : '').join(''); return l && `<div class="ns">${l}</div>`; }
 let saveT = 0; function saveNow() { clearTimeout(saveT); if (F) store.set('game', { F, S, undo: undo.slice(-40) }); } function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }
 function stat(fn) { const a = store.get('stats', {}), s = a[F.level] || { won: 0, best: null, sum: 0 }; fn(s); a[F.level] = s; store.set('stats', a); }
 let fw = null;
@@ -342,7 +349,7 @@ function stopFireworks() { if (fw) { fw.cv.remove(); fw = null; } }
 
 /* ---------- Bedienung ---------- */
 $('grid').addEventListener('click', e => { const c = e.target.closest('.c'); if (c) tapCell(+c.dataset.i); });
-$('tSet').onclick = () => { mode = 'set'; render(); }; $('tX').onclick = () => { mode = 'x'; render(); }; $('tClear').onclick = () => change(() => { S.pos[sp] = -1; S.x[sp] = []; }); $('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo); $('tHint').onclick = hint;
+$('tSet').onclick = () => { mode = 'set'; render(); }; $('tX').onclick = () => { mode = mode === 'x' ? 'set' : 'x'; render(); }; $('tN').onclick = () => { mode = mode === 'n' ? 'set' : 'n'; render(); }; $('tClear').onclick = () => change(() => { S.pos[sp] = -1; S.x[sp] = []; S.n[sp] = []; }); $('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo); $('tHint').onclick = hint;
 const newD = () => $('dNew').showModal(); $('bNew').onclick = newD; $('wNew').onclick = () => { $('dWin').close(); newD(); };
 LEVELS.forEach((l, k) => { const b = document.createElement('button'); b.textContent = `${l[0]} (${l[1]} Personen)`; b.onclick = () => { $('dNew').close(); store.set('level', k); say('Fall wird vorbereitet …'); setTimeout(() => start(makeCase(k)), 30); }; $('levels').append(b); });
 $('bAcc').onclick = () => { const l = $('accList'); l.replaceChildren(); F.people.forEach((p, k) => { if (p.victim) return; const b = document.createElement('button'), t = document.createElement('div'), s = document.createElement('span'); b.className = 'acc'; t.className = 'tok'; t.style.setProperty('--pc', p.color); t.innerHTML = tokInner(p); s.textContent = p.name; b.append(t, s); b.onclick = () => accuse(k); l.append(b); }); $('dAcc').showModal(); };
@@ -357,7 +364,7 @@ setInterval(() => { if (S && S.run && !S.over && !document.hidden && !document.q
 addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 function valid(g) { try { const f = g.F, s = g.S; return !s.over && f.n >= 5 && f.n <= 8 && f.room.length === f.n * f.n && f.people.length === f.n && s.pos.length === f.n && s.x.length === f.n && f.clues.every(q => clueText(f, q)) && deduce(f, f.clues, Array(f.n).fill(-1)).solved; } catch { return false; } }
 const saved = store.get('game', null);
-if (valid(saved)) { F = saved.F; S = saved.S; undo = saved.undo || []; build(); render(); } else { start(makeCase(0)); if (!store.get('seen', false)) { store.set('seen', true); $('dHelp').showModal(); } }
+if (valid(saved)) { F = saved.F; S = saved.S; if (!Array.isArray(S.n)) S.n = S.pos.map(() => []); undo = saved.undo || []; build(); render(); } else { start(makeCase(0)); if (!store.get('seen', false)) { store.set('seen', true); $('dHelp').showModal(); } }
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
 </body>
