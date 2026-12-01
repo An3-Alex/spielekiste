@@ -106,7 +106,7 @@
 <script>
 'use strict';
 /* ========== Raum: steckt in der Datei. Wer dieselbe Datei hat, landet im selben Raum. ========== */
-const ROOM = 'f2c5911c31c1dc4ff57b509c', SECRET = '4b7913c36e8c163441e5619366efd4a7e8e7731da5b88d7dccf9e425ae54e8d3', VERSION = 3;
+const ROOM = 'f2c5911c31c1dc4ff57b509c', SECRET = '4b7913c36e8c163441e5619366efd4a7e8e7731da5b88d7dccf9e425ae54e8d3', VERSION = 4;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 
 const $ = id => document.getElementById(id);
@@ -289,7 +289,7 @@ const WEAPONS = [ // s = Stärke 1 bis 5, drop = Gewicht im Abwurf, r = Seltenhe
   { k: 'brand', n: 'Napalm', charge: true, ammo: 0, s: 3, drop: 4, r: 0, tip: 'verteilt ein Flammenmeer' },
   { k: 'bohr', n: 'Bohrgranate', charge: true, ammo: 0, s: 4, drop: 4, r: 1, tip: 'bohrt sich durch Deckung' },
   { k: 'lenk', n: 'Lenkrakete', charge: true, ammo: 0, s: 4, drop: 4, r: 1, tip: 'sucht sich den nächsten Gegner' },
-  { k: 'mine', n: 'Mine', ammo: 0, s: 4, drop: 3, r: 1, tip: 'ablegen und wegfahren' },
+  { k: 'mine', n: 'Mine', charge: true, ammo: 0, s: 4, drop: 3, r: 1, tip: 'bleibt liegen, bis jemand drüberfährt' },
   { k: 'luft', n: 'Luftschlag', target: true, ammo: 0, s: 4, drop: 3, r: 1, tip: 'sieben Bomben am Zielort' },
   { k: 'laser', n: 'Laser', ammo: 0, s: 4, drop: 3, r: 1, tip: 'schneidet durch alles' },
   { k: 'gravi', n: 'Schwarzes Loch', charge: true, ammo: 0, s: 5, drop: 3, r: 2, tip: 'saugt alles an und implodiert' },
@@ -315,7 +315,7 @@ function newMatch() {
   if (teams.length < 2) return;
   teams.sort((a, b) => a.slot - b.slot); const map = set.map > 2 ? Math.floor(Math.random() * 3) : set.map; genMap(seed, map);
   const names = PEAS.slice().sort(() => Math.random() - .5);
-  G = { seed, map, edits: [], teams: teams.map(t => ({ ...t, ammo: Object.fromEntries(WEAPONS.map(w => [w.k, w.ammo])), last: -1, wp: 'gran', turns: 0 })), chars: [], proj: [], crates: [], cur: Math.floor(Math.random() * teams.length), act: -1, phase: 'settle', timer: 0, calm: 0, wind: 0, water: H - 40, ev: [], text: '', shots: 0, ctl: { dir: 0, pow: 0 }, ai: null, pid: 0, turns: 0 };
+  G = { seed, map, edits: [], teams: teams.map(t => ({ ...t, ammo: Object.fromEntries(WEAPONS.map(w => [w.k, w.ammo])), last: -1, wp: 'gran', turns: 0 })), chars: [], proj: [], mines: [], crates: [], cur: Math.floor(Math.random() * teams.length), act: -1, phase: 'settle', timer: 0, calm: 0, wind: 0, water: H - 40, ev: [], text: '', shots: 0, ctl: { dir: 0, pow: 0 }, ai: null, pid: 0, turns: 0 };
   for (let k = 0; k < set.size; k++) G.teams.forEach((t, ti) => { const [x, y] = spot(64); G.chars.push({ team: ti, name: names[G.chars.length % 16], x, y, vx: 0, vy: 0, air: true, hp: 100, alive: true, face: x < W / 2 ? 1 : -1, ang: x < W / 2 ? -.5 : Math.PI + .5, still: 0 }); });
   for (let k = 0; k < 1; k++) { const [x, y] = spot(80); G.crates.push({ id: ++G.pid, x, y, air: true, k: dropKind() }); }
   if (role === 'host') sendAll(matchMsg());
@@ -343,7 +343,7 @@ function step(dt) {
   }
   physics(dt);
   if (G.phase === 'settle') {
-    const busy = G.proj.length || G.crates.some(c => c.air) || G.chars.some(c => c.alive && c.air);
+    const busy = G.proj.length || G.mines.some(m => m.fuse > 0 || m.air) || G.crates.some(c => c.air) || G.chars.some(c => c.alive && c.air);
     G.calm = busy ? 0 : G.calm + dt; G.timer += dt;
     if (G.calm > .5 || G.timer > 14) {
       const d = G.chars.find(c => c.alive && c.hp <= 0);
@@ -382,14 +382,29 @@ function hurt(c, n) {
 }
 function change(e) { G.edits.push(e); edit(e); ev(...e); }
 function blast(x, y, k) {
-  const [r, dmg] = BLAST[k]; ev(k === 'nuke' ? 'nuke' : 'boom', x, y, r); change(['hole', Math.round(x), Math.round(y), r]);
+  const [r, dmg] = BLAST[k]; blowNear(x, y, r); ev(k === 'nuke' ? 'nuke' : 'boom', x, y, r); change(['hole', Math.round(x), Math.round(y), r]);
   for (const c of G.chars) if (c.alive) {
     const dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy), f = 1 - Math.max(0, d - R) / (r * 1.45); if (f <= 0) continue;
     const l = d || 1, v = 120 + 300 * f * Math.min(1.5, r / 45);
     c.air = true; c.still = 0; c.vx += dx / l * v; c.vy += (d < 2 ? -1 : dy / l) * v - 90; hurt(c, dmg * Math.min(1, f * 1.1));
   }
 }
+function blowNear(x, y, r) { for (const m of G.mines) if (!m.dead && !m.fuse && Math.hypot(m.x - x, m.y - y) < r + 10) m.fuse = rnd(.12, .3); } // Explosionen zünden Minen mit
+function layMine(p) { G.mines.push({ id: p.id, x: p.x, y: p.y, vy: 0, air: true, t: 0, fuse: 0, by: p.by, away: false }); if (G.mines.length > 14) G.mines.shift(); }
+function moveMines(dt) {
+  for (const m of G.mines) {
+    m.t += dt;
+    if (m.fuse > 0 && (m.fuse -= dt) <= 0) { m.dead = true; blast(m.x, m.y, 'mine'); continue; }
+    m.air = fits(m.x, m.y + 1, 5); if (m.air) { m.vy = Math.min(400, m.vy + 420 * dt); for (let k = m.vy * dt; k > 0 && fits(m.x, m.y + 1, 5); k--) m.y++; } else m.vy = 0;
+    if (m.y > G.water) { m.dead = true; ev('splash', m.x, G.water); continue; }
+    if (m.fuse || m.t < 1.1) continue;
+    if (m.by && !m.away && Math.hypot(m.by.x - m.x, m.by.y - m.y) > R + 20) m.away = true; // wer sie legt, darf erst wegfahren
+    if (G.chars.some(c => c.alive && (c !== m.by || m.away) && Math.hypot(c.x - m.x, c.y - m.y) < R + 10)) { m.fuse = .22; ev('click', m.x, m.y); }
+  }
+  G.mines = G.mines.filter(m => !m.dead);
+}
 function physics(dt) {
+  moveMines(dt);
   for (const c of G.chars) if (c.alive) moveChar(c, dt);
   for (const b of G.crates) {
     if (b.air) { b.y += 85 * dt; if (!fits(b.x, b.y + 1, 10)) b.air = false; } else if (fits(b.x, b.y + 1, 10) && fits(b.x, b.y + 2, 10)) b.air = true;
@@ -449,6 +464,7 @@ function moveProj(p, dt) {
       if (!bounce) { p.x = nx; p.y = ny; return pop(p); }
       const [a, b] = normalAt(nx, ny, r + 1), vn = p.vx * a + p.vy * b;
       if (vn < 0) { p.vx -= 1.5 * vn * a; p.vy -= 1.5 * vn * b; p.vx *= .8; p.vy *= .8; if (-vn > 60) ev('tock', p.x, p.y); if (Math.hypot(p.vx, p.vy) < 28) p.vx = p.vy = 0; }
+      if (p.k === 'mine' && ((p.hops = (p.hops || 0) + 1) > 3 || !p.vx && !p.vy)) { p.dead = true; layMine(p); return; } // bleibt nach wenigen Hüpfern liegen
       break;
     }
     p.x = nx; p.y = ny;
@@ -481,7 +497,7 @@ function doAct(m) {
   const vel = speedOf(p) * pace(w.k);
   if (w.k === 'gran' || w.k === 'brand' || w.k === 'bohr' || w.k === 'brocken' || w.k === 'nuke' || w.k === 'lenk' || w.k === 'gravi') { spawn(w.k, mx, my, ca * vel, sa * vel, 0, c); ev('throw', mx, my); }
   else if (w.k === 'salve') { for (const o of [-.14, -.07, 0, .07, .14]) spawn('salve', mx, my, Math.cos(a + o) * vel, Math.sin(a + o) * vel, 0, c); ev('throw', mx, my); }
-  else if (w.k === 'prell' || w.k === 'split') { spawn(w.k, mx, my, ca * vel, sa * vel, w.k === 'prell' ? 3 : 2.2, c); ev('throw', mx, my); rest = 4; }
+  else if (w.k === 'prell' || w.k === 'split' || w.k === 'mine') { spawn(w.k, mx, my, ca * vel, sa * vel, w.k === 'prell' ? 3 : w.k === 'mine' ? 0 : 2.2, c); ev('throw', mx, my); rest = 4; }
   else if (w.k === 'mg') {
     let hx = mx, hy = my; ev('throw', mx, my);
     for (let d = 0; d < 900; d += 2) { hx = mx + ca * d; hy = my + sa * d; const e = G.chars.find(o => o !== c && o.alive && Math.hypot(o.x - hx, o.y - hy) < R + 2); if (e) { hurt(e, 13); e.air = true; e.still = 0; e.vx += ca * 50; e.vy -= 30; break; } if (solid(hx, hy)) { change(['hole', Math.round(hx), Math.round(hy), 8]); break; } if (hy > G.water || hx < 0 || hx > W) break; }
@@ -489,7 +505,7 @@ function doAct(m) {
     if (++G.shots < 3) return;
   }
   else if (w.k === 'ramm') { ev('swing', c.x + ca * 20, c.y + sa * 20); for (const o of G.chars) if (o !== c && o.alive && Math.hypot(o.x - c.x - ca * 16, o.y - c.y - sa * 16) < 30) { o.air = true; o.still = 0; o.vx = ca * 310; o.vy = Math.min(-160, sa * 300 - 150); hurt(o, 22); } }
-  else if (w.k === 'mine') { spawn('mine', c.x + c.face * 8, c.y, c.face * 20, -20, 4, c); ev('tock', c.x, c.y); rest = 5; }
+
   else if (w.k === 'laser') {
     let hx = mx, hy = my; const hit = new Set();
     for (let d = 0; d < 1100; d += 4) {
@@ -514,7 +530,7 @@ function doAct(m) {
 
 /* ========== Computergegner ========== */
 function fly(k, x, y, a, p, me) { // Flugbahn vorausberechnen
-  let vx = Math.cos(a) * speedOf(p) * pace(k), vy = Math.sin(a) * speedOf(p) * pace(k), t = 0; const dt = 1 / 45, fuse = k === 'prell' ? 3 : k === 'split' ? 2.2 : 9, bounce = fuse < 9;
+  let vx = Math.cos(a) * speedOf(p) * pace(k), vy = Math.sin(a) * speedOf(p) * pace(k), t = 0; const dt = 1 / 45, fuse = k === 'prell' ? 3 : k === 'split' ? 2.2 : 9, bounce = fuse < 9 || k === 'mine';
   x += Math.cos(a) * 20; y += Math.sin(a) * 20 - 5; if (solid(x, y)) return null;
   while (t < fuse) {
     t += dt; vy += GRAV * dt; if (windy(k)) vx += G.wind * 130 * dt;
@@ -545,6 +561,10 @@ function plan(me) {
     if (T.ammo.lenk) put({ s: Math.min(54, e.hp) + (e.hp <= 50 ? 15 : 0), w: 'lenk', g: e.x > me.x ? -1.1 : -2.04, p: .6 });
     if (T.ammo.laser && d < 1000) { let s = Math.min(46, e.hp) + (e.hp <= 46 ? 20 : 0); for (const o of G.chars) if (o !== me && o !== e && o.alive) { const u = (o.x - me.x) * Math.cos(g) + (o.y - me.y) * Math.sin(g), v = Math.abs(-(o.x - me.x) * Math.sin(g) + (o.y - me.y) * Math.cos(g)); if (u > 0 && u < 1050 && v < 20) s += o.team === G.cur ? -60 : 40; } put({ s, w: 'laser', g, p: 1 }); }
     if (T.ammo.meteor) put({ s: 46 + (Math.abs(e.x - me.x) < 170 ? -60 : 0) - G.chars.filter(o => o !== me && o.alive && o.team === G.cur && Math.abs(o.x - e.x) < 130).length * 40, w: 'meteor', g: me.ang, p: 1, x: e.x, y: e.y });
+  }
+  if (T.ammo.mine) for (let i = 0; i < 46; i += 2) for (let j = 1; j <= 11; j++) { // Mine vor oder unter einen Gegner legen
+    const g = -Math.PI * (i / 45) * 1.16 + .25, p = j / 11, q = fly('mine', me.x, me.y, g, p, me); if (!q || Math.hypot(q[0] - me.x, q[1] - me.y) < 130) continue;
+    const e = G.chars.filter(c => c.alive && c.team !== G.cur).map(c => Math.hypot(c.x - q[0], c.y - q[1])).sort((a, b) => a - b)[0]; if (e < R + 10) put({ s: rate(q[0], q[1], 84, 80, me), w: 'mine', g, p }); else if (e < 70) put({ s: 11, w: 'mine', g, p });
   }
   for (const k of ['gran', 'prell', 'split', 'salve', 'brand', 'bohr', 'brocken', 'gravi', 'nuke']) if (T.ammo[k]) for (let i = 0; i < 46; i++) for (let j = 1; j <= 11; j++) {
     if (k !== 'gran' && (i + j) % 2) continue;
@@ -798,7 +818,7 @@ function sendSnap() {
   if (role !== 'host' || !G || !peers.size) return;
   const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, T = G.teams[G.cur];
   const s = JSON.stringify({ k: 's', n: G.seed, q: ++snapSeq, t: Math.round(performance.now()), ph: G.phase, ct: r1(G.timer), w: G.wind, h: G.water, cu: G.cur, ac: G.act, wp: T.wp, am: WEAPONS.map(w => T.ammo[w.k]), pw: r2(G.ctl.pow), sh: G.shots, fu: G.act >= 0 ? Math.round(G.chars[G.act].fuel || 0) : 0,
-    c: G.chars.map(c => [r1(c.x), r1(c.y), c.hp, c.alive ? 1 : 0, c.face, r2(c.ang), c.air ? 1 : 0]), p: G.proj.map(p => [p.id, p.k, r1(p.x), r1(p.y), r1(p.fuse), Math.round(p.vx), Math.round(p.vy), p.dig || p.k === 'lenk' && p.age > .55 ? 1 : 0]), b: G.crates.map(b => [r1(b.x), r1(b.y), b.k, b.air ? 1 : 0]) });
+    c: G.chars.map(c => [r1(c.x), r1(c.y), c.hp, c.alive ? 1 : 0, c.face, r2(c.ang), c.air ? 1 : 0]), p: G.proj.map(p => [p.id, p.k, r1(p.x), r1(p.y), r1(p.fuse), Math.round(p.vx), Math.round(p.vy), p.dig || p.k === 'lenk' && p.age > .55 ? 1 : 0]), m: G.mines.map(m => [r1(m.x), r1(m.y), m.fuse > 0 ? 2 : m.t > 1.1 ? 1 : 0]), b: G.crates.map(b => [r1(b.x), r1(b.y), b.k, b.air ? 1 : 0]) });
   for (const p of peers.values()) if (p.u && p.u.readyState === 'open' && p.u.bufferedAmount < 60000) try { p.u.send(s); } catch { /* egal */ }
 }
 /* --- Mitspieler empfängt --- */
@@ -808,7 +828,7 @@ function fromHost(m) {
   else if (m.k === 'match' && Array.isArray(m.teams) && Array.isArray(m.chars) && Array.isArray(m.edits)) {
     genMap(num(m.seed, 0, 2e9), num(m.map, 0, 2)); m.edits.slice(0, 3000).forEach(e => Array.isArray(e) && edit(e));
     const teams = m.teams.slice(0, 4).map(t => ({ slot: num(t.slot, 0, 3), name: cleanName(t.name) }));
-    view = { seed: m.seed, teams, chars: m.chars.slice(0, 16).map(c => ({ team: clamp(num(c[0], 0, 3) | 0, 0, teams.length - 1), name: cleanName(c[1]), x: 0, y: -99, hp: 100, alive: false, face: 1, ang: 0 })), proj: [], crates: [], phase: 'settle', timer: 0, wind: 0, water: H - 40, cur: 0, act: -1, wp: 'gran', ammo: {}, pow: 0, text: String(m.text || '').slice(0, 60) };
+    view = { seed: m.seed, teams, chars: m.chars.slice(0, 16).map(c => ({ team: clamp(num(c[0], 0, 3) | 0, 0, teams.length - 1), name: cleanName(c[1]), x: 0, y: -99, hp: 100, alive: false, face: 1, ang: 0 })), proj: [], mines: [], crates: [], phase: 'settle', timer: 0, wind: 0, water: H - 40, cur: 0, act: -1, wp: 'gran', ammo: {}, pow: 0, text: String(m.text || '').slice(0, 60) };
     snaps = []; topKey = ''; barKey = ''; showGame();
   }
   else if (m.k === 'names' && view && Array.isArray(m.n)) { view.teams.forEach((t, i) => { t.name = cleanName(m.n[i]); }); topKey = ''; }
@@ -827,7 +847,7 @@ let jitter = 0, gapAvg = 40, me1 = null, wpWant = null, ownThrow = 0; const proj
 /* Geschosse: vom letzten bekannten Stand aus weiterrechnen statt verzögert nachzeichnen */
 function ahead(x, age) {
   let px = num(x[2], -600, 2300), py = num(x[3], -600, 2300), vx = num(x[5], -2000, 2000), vy = num(x[6], -2000, 2000); const k = String(x[1]), dt = 1 / 60;
-  if (k === 'mine' || k === 'sog') return [px, py];
+  if (k === 'sog') return [px, py];
   for (let t = 0; t < Math.min(age, .4); t += dt) { if (!x[7]) { vy += GRAV * dt; if (windy(k)) vx += view.wind * 130 * dt; } const nx = px + vx * dt, ny = py + vy * dt; if (!x[7] && solid(nx, ny)) break; px = nx; py = ny; }
   return [px, py];
 }
@@ -860,6 +880,7 @@ function interpolate() {
     return { id: x[0], k: String(x[1]), x: e.lx, y: e.ly, fuse: num(x[4], 0, 9) };
   });
   for (const id of projErr.keys()) if (!seen.has(id)) projErr.delete(id);
+  view.mines = (Array.isArray(b.m) ? b.m : []).slice(0, 16).map(m => ({ x: num(m[0], -100, W + 100), y: num(m[1], -600, H + 100), t: num(m[2], 0, 2) ? 2 : 0, fuse: m[2] === 2 ? 1 : 0 }));
   view.crates = b.b.slice(0, 8).map(x => ({ x: num(x[0], 0, W), y: num(x[1], -50, H), k: String(x[2]), air: x[3] === 1 }));
 }
 
@@ -981,6 +1002,7 @@ function playEvent(e) {
     spray(x, y, 160, ['#4b4f4a', '#7d6a4e', '#ffcf5c', '#ff8a3d', '#fff0d2'], 760, 10, 140); noise(2.6, .5); tone(90, 22, 2.4, .3, 'sawtooth'); tone(48, 18, 3, .3, 'sine'); buzz([80, 40, 220]);
   }
   else if (k === 'beam') { beams.push({ x, y, x2: num(e[3], -400, W + 400), y2: num(e[4], -400, H + 100), age: 0 }); shake = Math.max(shake, 9); tone(1800, 240, .5, .09, 'sawtooth'); noise(.4, .1); }
+  else if (k === 'click') { tone(1300, 1300, .07, .07); }
   else if (k === 'suck') { tone(60, 190, 2.3, .16, 'sawtooth'); }
   else if (k === 'dmg') { floats.push({ x: x + rnd(-6, 6), y: y - 24, age: 0, s: '-' + Math.round(num(e[3], 0, 200)), c: '#ff4d5e' }); tone(240, 120, .12, .06); }
   else if (k === 'pick') { floats.push({ x, y: y - 20, age: 0, s: e[3] === 'hp' ? '+30' : '+1 ' + (WP[e[3]] ? WP[e[3]].n : ''), c: '#4fd07a' }); tone(500, 1000, .14, .06, 'triangle'); }
@@ -1086,11 +1108,12 @@ function render(now, dt) {
   ctx.drawImage(cake, 0, 0);
   for (const b of v.crates) { ctx.save(); ctx.translate(b.x, b.y); if (WP[b.k] && WP[b.k].r > 1) { ctx.globalAlpha = .3 + .2 * Math.sin(now / 160); ctx.fillStyle = RAR[WP[b.k].r]; ctx.beginPath(); ctx.arc(0, 0, WP[b.k].r > 2 ? 30 : 22, 0, 7); ctx.fill(); ctx.globalAlpha = 1; } if (b.air) { ctx.fillStyle = '#f2efe4'; ctx.strokeStyle = '#6b6f5c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -22, 18, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-18, -22); ctx.lineTo(0, -6); ctx.lineTo(18, -22); ctx.stroke(); } ctx.fillStyle = '#f2ead2'; ctx.strokeStyle = b.k === 'hp' ? '#d23b4f' : RAR[WP[b.k] ? WP[b.k].r || 0 : 0]; ctx.lineWidth = 3; ctx.fillRect(-11, -11, 22, 22); ctx.strokeRect(-11, -11, 22, 22); weaponPic(ctx, b.k, 15); ctx.restore(); }
   const mine = myTurn();
+  for (const m of v.mines) { ctx.save(); ctx.translate(m.x, m.y); ctx.fillStyle = '#3d464b'; ctx.strokeStyle = '#15191b'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(0, 2, 9, 4.5, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#5d676d'; ctx.beginPath(); ctx.ellipse(0, -.5, 6, 2.6, 0, 0, 7); ctx.fill(); const on = m.fuse > 0 || m.t > 1.1 && now % 1100 < 260; ctx.fillStyle = on ? '#ff3a2a' : '#6a1d18'; ctx.beginPath(); ctx.arc(0, -3, on ? 3 : 2.2, 0, 7); ctx.fill(); if (on) { ctx.globalAlpha = .3; ctx.beginPath(); ctx.arc(0, -3, 8, 0, 7); ctx.fill(); } ctx.restore(); }
   v.chars.forEach((c, i) => { if (c.alive) drawTank(c, v.teams[c.team], now, i === v.act && mine && v.phase !== 'retreat' && !dirNow() ? aimA : c.ang); });
   const a = v.chars[v.act];
   if (a && a.alive && (v.phase === 'aim' || v.phase === 'ready')) {
     const g = mine && !dirNow() ? aimA : a.ang, k = mine ? curWp() : role === 'client' ? v.wp : v.teams[v.cur].wp, w = WP[k], pw = mine ? pow : role === 'client' ? v.pow : G.ctl.pow;
-    if (!w.target && k !== 'skip' && k !== 'mine') aimLine(a, g, k, pw, v.wind);
+    if (!w.target && k !== 'skip') aimLine(a, g, k, pw, v.wind);
 
     if (mine && w.target && mouseAim) { ctx.save(); ctx.translate(mouseW[0], mouseW[1]); ctx.globalAlpha = .6; if (k === 'steg') { ctx.rotate(aimA); ctx.fillStyle = '#8b959b'; ctx.fillRect(-60, -7, 120, 14); } else { ctx.strokeStyle = '#c8335d'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.moveTo(-20, 0); ctx.lineTo(20, 0); ctx.moveTo(0, -20); ctx.lineTo(0, 20); ctx.stroke(); } ctx.restore(); }
   }
