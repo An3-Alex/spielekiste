@@ -856,7 +856,8 @@ $('fPw').onsubmit = e => { e.preventDefault(); const pw = $('jPw').value; $('jPw
 $('bQuit').onclick = showMenu; $('bResume').onclick = togglePause;
 $('bSound').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; };
 for (const [id, k] of [['oBots', 'bots'], ['oLvl', 'lvl'], ['oWins', 'wins']]) $(id).onchange = () => { set[k] = +$(id).value; if (role === 'host') sendLobby(); else drawLobby(); };
-$('name').value = store.get('name', '') || 'Spieler ' + Math.floor(rnd(1, 99));
+const NAMES = ['Rostrudi', 'Kettenkarl', 'Bolzenbert', 'Panzerpia', 'Schrotti', 'Wumme', 'Kanonkurt', 'Dellendora', 'Grollgreta', 'Ölkanne', 'Nietenina', 'Krawalli', 'Brummbär', 'Zündzora', 'Pulverpaul', 'Schraubi', 'Turmtoni', 'Donnerdieter', 'Knallkarla', 'Rußrita', 'Kolbenkalle', 'Auspuffanni', 'Blechbruno', 'Hupenheidi'], randomName = () => NAMES[Math.floor(Math.random() * NAMES.length)];
+{ const n = store.get('name', ''); $('name').value = n && !/^Spieler \d+$/.test(n) ? n : randomName(); } // alte Standardnamen ersetzen
 addEventListener('pagehide', () => { if (role === 'host') signal({ t: 'gone' }); if (link && link.relay) signal({ t: 'bye', to: link.host, sid: link.relay.sid }); for (const p of peers.values()) try { p.pc.close(); } catch { /* egal */ } dropLink(); brokers.forEach(b => b.close()); });
 
 const STEP = 1 / 60; let acc = 0, lastTick = performance.now(), snapT = 0;

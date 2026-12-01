@@ -333,6 +333,7 @@ const ev = (...e) => G.ev.push(e);
 const alive = ti => G.chars.some(c => c.team === ti && c.alive);
 function step(dt) {
   if (!G) return;
+  if (G.waterTo < G.water) G.water = Math.max(G.waterTo, G.water - 13 * dt); // steigt gleichmäßig
   const a = G.chars[G.act], T = G.teams[G.cur];
   if (G.phase === 'over') { G.timer -= dt; physics(dt); if (G.timer <= 0) endMatch(); return; }
   if (G.phase === 'ready') { G.timer -= dt; if (G.timer <= 0 || G.ctl.dir) { G.phase = 'aim'; G.timer = set.time; } }
@@ -352,17 +353,22 @@ function step(dt) {
   }
 }
 function endTurn() { G.phase = 'settle'; G.timer = 0; G.calm = 0; G.ctl = { dir: 0, pow: 0 }; G.ai = null; }
+function decided(left) { // höchstens ein Team übrig: Spiel vorbei
+  if (left.length > 1) return false;
+  G.phase = 'over'; G.timer = 6; G.calm = 0; G.ctl = { dir: 0, pow: 0 }; G.ai = null; G.text = left.length ? `Team ${G.teams[left[0]].name} gewinnt!` : 'Unentschieden'; ev('win', W / 2, 200, left.length ? G.teams[left[0]].slot : 0); sendText(); return true;
+}
 function nextTurn() {
-  const left = G.teams.map((_, i) => i).filter(alive);
-  if (left.length < 2) { G.phase = 'over'; G.timer = 6; G.text = left.length ? `Team ${G.teams[left[0]].name} gewinnt!` : 'Unentschieden'; ev('win', W / 2, 200, left.length ? G.teams[left[0]].slot : 0); sendText(); return; }
+  if (decided(G.teams.map((_, i) => i).filter(alive))) return;
   do G.cur = (G.cur + 1) % G.teams.length; while (!alive(G.cur));
   const T = G.teams[G.cur], own = G.chars.map((c, i) => i).filter(i => G.chars[i].team === G.cur && G.chars[i].alive);
   G.act = own.find(i => i > T.last) ?? own[0]; T.last = G.act; T.turns++; G.turns++;
   if (!T.ammo[T.wp]) T.wp = 'gran';
   G.wind = Math.round(rnd(-1, 1) * 100) / 100; G.phase = 'ready'; G.timer = 2.5; G.shots = 0; G.ctl = { dir: 0, pow: 0 }; G.ai = null; G.text = '';
-  if (T.turns > 7) { G.water -= 26; ev('rise', W / 2, G.water); }
+  if (T.turns > 7) { G.waterTo = (G.waterTo || G.water) - 26; ev('rise', W / 2, G.water); }
   G.chars[G.act].fuel = 260;
-  if (Math.random() < .25 && G.crates.length < 3) G.crates.push({ id: ++G.pid, x: rnd(120, W - 120), y: -20, air: true, k: dropKind() });
+  // Je länger das Spiel, desto mehr Abwürfe
+  const n = (Math.random() < Math.min(.95, .2 + T.turns * .07) ? 1 : 0) + (T.turns > 5 && Math.random() < .4 ? 1 : 0) + (T.turns > 9 && Math.random() < .5 ? 1 : 0);
+  for (let k = 0; k < n && G.crates.length < Math.min(9, 3 + Math.floor(T.turns / 2)); k++) G.crates.push({ id: ++G.pid, x: rnd(120, W - 120), y: -20 - k * 60, air: true, k: dropKind() });
 }
 function walk(c, dir, dt) {
   if (c.face !== dir) { c.face = dir; c.ang = Math.PI - c.ang; }
@@ -434,7 +440,7 @@ function moveChar(c, dt) {
   if (c.still > .12 || c.stuck > .3) { c.air = false; c.vx = c.vy = 0; c.still = c.stuck = 0; }
   if (c.y > G.water || c.x < -60 || c.x > W + 60) drown(c);
 }
-function drown(c) { if (!c.alive) return; c.alive = false; c.hp = 0; ev('splash', clamp(c.x, 0, W), G.water); ev('drown', clamp(c.x, 0, W), G.water, G.teams[c.team].slot); if (G.chars[G.act] === c && G.phase !== 'settle' && G.phase !== 'over') endTurn(); }
+function drown(c) { if (!c.alive) return; c.alive = false; c.hp = 0; ev('splash', clamp(c.x, 0, W), G.water); ev('drown', clamp(c.x, 0, W), G.water, G.teams[c.team].slot); if (G.phase !== 'over' && decided(G.teams.map((_, i) => i).filter(i => G.chars.some(o => o.team === i && o.alive && o.hp > 0)))) return; if (G.chars[G.act] === c && G.phase !== 'settle' && G.phase !== 'over') endTurn(); }
 function spawn(k, x, y, vx, vy, fuse, by) { G.proj.push({ id: ++G.pid, k, x, y, vx, vy, fuse, age: 0, by }); }
 function moveProj(p, dt) {
   p.age += dt;
@@ -597,7 +603,7 @@ function botTurn(dt) {
   } else if (ai.stage === 'aim') {
     const q = ai.plan; c.ang = turn(c.ang, q.g, 3.2 * dt); c.face = Math.cos(c.ang) >= 0 ? 1 : -1;
     if (Math.abs(wrapA(c.ang - q.g)) < .02 && ai.t > .5) {
-      if (WP[q.w].charge) { G.ctl.pow += dt / 1.4; if (G.ctl.pow < q.p) return; }
+      if (WP[q.w].charge) { G.ctl.pow += dt / 1.9; if (G.ctl.pow < q.p) return; }
       const s = G.shots; doAct({ a: 'fire', ...q }); if (G && G.phase === 'aim' && G.shots > s) { ai.stage = 'think'; ai.t = .4; const e = plan(c); if (!e || e.w !== 'mg') { ai.stage = 'aim'; ai.t = .2; } else { ai.plan = e; ai.stage = 'aim'; ai.t = .2; } } else if (G && G.phase === 'aim') doAct({ a: 'fire', w: 'skip', g: c.ang });
     }
   }
@@ -817,7 +823,7 @@ let snapSeq = 0;
 function sendSnap() {
   if (role !== 'host' || !G || !peers.size) return;
   const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, T = G.teams[G.cur];
-  const s = JSON.stringify({ k: 's', n: G.seed, q: ++snapSeq, t: Math.round(performance.now()), ph: G.phase, ct: r1(G.timer), w: G.wind, h: G.water, cu: G.cur, ac: G.act, wp: T.wp, am: WEAPONS.map(w => T.ammo[w.k]), pw: r2(G.ctl.pow), sh: G.shots, fu: G.act >= 0 ? Math.round(G.chars[G.act].fuel || 0) : 0,
+  const s = JSON.stringify({ k: 's', n: G.seed, q: ++snapSeq, t: Math.round(performance.now()), ph: G.phase, ct: r1(G.timer), w: G.wind, h: r1(G.water), cu: G.cur, ac: G.act, wp: T.wp, am: WEAPONS.map(w => T.ammo[w.k]), pw: r2(G.ctl.pow), sh: G.shots, fu: G.act >= 0 ? Math.round(G.chars[G.act].fuel || 0) : 0,
     c: G.chars.map(c => [r1(c.x), r1(c.y), c.hp, c.alive ? 1 : 0, c.face, r2(c.ang), c.air ? 1 : 0]), p: G.proj.map(p => [p.id, p.k, r1(p.x), r1(p.y), r1(p.fuse), Math.round(p.vx), Math.round(p.vy), p.dig || p.k === 'lenk' && p.age > .55 ? 1 : 0]), m: G.mines.map(m => [r1(m.x), r1(m.y), m.fuse > 0 ? 2 : m.t > 1.1 ? 1 : 0]), b: G.crates.map(b => [r1(b.x), r1(b.y), b.k, b.air ? 1 : 0]) });
   for (const p of peers.values()) if (p.u && p.u.readyState === 'open' && p.u.bufferedAmount < 60000) try { p.u.send(s); } catch { /* egal */ }
 }
@@ -867,7 +873,7 @@ function interpolate() {
   if (t >= b.t) a = b;
   const k = a === b ? 0 : clamp((t - a.t) / (b.t - a.t), 0, 1), mix = (x, y) => num(x, -600, 2300) + (num(y, -600, 2300) - num(x, -600, 2300)) * k;
   if (view.act !== b.ac) turnSeen = -1;
-  view.phase = String(b.ph); view.timer = num(b.ct, 0, 99); view.wind = num(b.w, -1, 1); view.water = num(b.h, 0, H); view.cur = clamp(num(b.cu, 0, 3) | 0, 0, view.teams.length - 1); view.act = num(b.ac, -1, 15) | 0; view.wp = WP[b.wp] ? b.wp : 'gran'; view.pow = num(b.pw, 0, 1); view.shots = num(b.sh, 0, 3); view.fuel = num(b.fu, 0, 260);
+  view.phase = String(b.ph); view.timer = num(b.ct, 0, 99); view.wind = num(b.w, -1, 1); view.water = mix(a.h, b.h); view.cur = clamp(num(b.cu, 0, 3) | 0, 0, view.teams.length - 1); view.act = num(b.ac, -1, 15) | 0; view.wp = WP[b.wp] ? b.wp : 'gran'; view.pow = num(b.pw, 0, 1); view.shots = num(b.sh, 0, 3); view.fuel = num(b.fu, 0, 260);
   if (Array.isArray(b.am)) WEAPONS.forEach((w, i) => { view.ammo[w.k] = num(b.am[i], -1, 99); });
   view.chars.forEach((v, i) => { const p = a.c[i], q = b.c[i]; if (!p || !q) return; const jump = Math.hypot(p[0] - q[0], p[1] - q[1]) > 90; v.x = jump ? num(q[0], -99, 1700) : mix(p[0], q[0]); v.y = jump ? num(q[1], -600, 900) : mix(p[1], q[1]); v.sx = v.x; v.sy = v.y; v.hp = num(q[2], 0, 150); v.alive = q[3] === 1; v.face = q[4] < 0 ? -1 : 1; v.ang = num(q[5], -7, 7); v.air = q[6] === 1; });
   if (me1 && myTurn() && me1.act === view.act && !view.chars[view.act].air) { const c = view.chars[view.act]; c.x = me1.x; c.y = me1.y; }
@@ -972,7 +978,7 @@ function feedInput(dt) {
   if (ud) { mouseAim = false; const f = Math.cos(aimA) >= 0 ? 1 : -1; aimA += ud * f * 1.5 * dt; }
   aimA = wrapA(aimA);
   if (role === 'client' && view.chars[view.act].sx !== undefined) predict(dir, dt);
-  if (charging) { pow = Math.min(1, (performance.now() - chargeT) / 1400); if (pow >= 1) release(); }
+  if (charging) { const k = (performance.now() - chargeT) / 2300 % 2; pow = Math.max(.02, k < 1 ? k : 2 - k); } // pendelt zwischen leer und voll
   if (role === 'client') {
     const now = performance.now(), s = JSON.stringify({ k: 'in', d: dir, g: Math.round(aimA * 100) / 100, p: Math.round(pow * 100) / 100 });
     if (link && link.open && now - lastInT > (s === lastIn ? 150 : 30) && link.u.readyState === 'open') { lastIn = s; lastInT = now; try { link.u.send(s); } catch { /* egal */ } }
@@ -1184,7 +1190,8 @@ $('bLeave').onclick = () => { if (role === 'local') showMenu(); else browse(); }
 $('fMake').onsubmit = e => { e.preventDefault(); if (role === 'browse') makeRoom($('rName').value, $('rPw').value); $('rPw').value = ''; };
 $('fPw').onsubmit = e => { e.preventDefault(); const pw = $('jPw').value; $('jPw').value = ''; if (role === 'browse' && pw) { if (rooms.has(pending)) joinRoom(pending, pw); else backToRooms('Der Raum ist zu.'); } }; $('bQuit').onclick = showMenu; $('bResume').onclick = togglePause;
 $('bSound').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; };
-$('name').value = store.get('name', '') || 'Spieler ' + Math.floor(rnd(1, 99)); if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+const NAMES = ['Rostrudi', 'Kettenkarl', 'Bolzenbert', 'Panzerpia', 'Schrotti', 'Wumme', 'Kanonkurt', 'Dellendora', 'Grollgreta', 'Ölkanne', 'Nietenina', 'Krawalli', 'Brummbär', 'Zündzora', 'Pulverpaul', 'Schraubi', 'Turmtoni', 'Donnerdieter', 'Knallkarla', 'Rußrita', 'Kolbenkalle', 'Auspuffanni', 'Blechbruno', 'Hupenheidi'], randomName = () => NAMES[Math.floor(Math.random() * NAMES.length)];
+{ const n = store.get('name', ''); $('name').value = n && !/^Spieler \d+$/.test(n) ? n : randomName(); } // alte Standardnamen ersetzen if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 addEventListener('pagehide', () => { if (role === 'host') signal({ t: 'gone' }); if (link && link.relay) signal({ t: 'bye', to: link.host, sid: link.relay.sid }); for (const p of peers.values()) try { p.pc.close(); } catch { /* egal */ } dropLink(); brokers.forEach(b => b.close()); });
 const STEP = 1 / 60; let acc = 0, lastTick = performance.now(), snapT = 0;
 function tick() {
