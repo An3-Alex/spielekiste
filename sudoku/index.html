@@ -150,7 +150,7 @@
 <dialog id="dReset"><h2>Von vorn anfangen?</h2><p>Alle Einträge, Notizen und Farben dieses Rätsels werden entfernt.</p><div class="row"><button id="rYes" class="primary">Von vorn</button><button data-close>Abbrechen</button></div></dialog>
 <dialog id="dStats"><h2>Statistik</h2><table id="stats"></table><div class="row"><button data-close class="primary">Schließen</button></div></dialog>
 <dialog id="dHelp"><h2>Bedienung</h2>
-  <p>Feld antippen, dann Ziffer. Über mehrere Felder wischen wählt alle aus, dann setzen Notiz und Farbe alle gemeinsam.</p>
+  <p>Feld antippen, dann Ziffer. Mit der Maus über mehrere Felder ziehen oder Strg+Klick wählt mehrere aus, dann setzen Notiz und Farbe alle gemeinsam.</p>
   <p><b>Notiz</b> schreibt kleine Kandidaten. <b>Alle</b> füllt sämtliche möglichen Kandidaten ein. <b>Farbe</b> markiert Felder. <b>Tipp</b> hilft in vier Stufen: Technik, Bereich, Felder und erst zuletzt die Zahl.</p>
   <p>Tastatur: Pfeile, 1 bis 9, Umschalt+Ziffer für Notizen, Leertaste wechselt in den Notizmodus, Entf löscht, Strg+Z und Strg+Y, H für Tipp, P für Pause.</p>
   <div class="row"><button data-close class="primary">Schließen</button></div></dialog>
@@ -329,7 +329,7 @@ function request(level) {
 /* ---------- Spiel ---------- */
 function start(p) {
   stopFireworks();
-  G = { level: p.level, puzzle: p.puzzle, sol: p.sol, val: p.puzzle.slice(), notes: Array(81).fill(0), color: Array(81).fill(0), cut: {}, time: 0, bad: 0, tips: 0, done: false, begun: false };
+  G = { level: p.level, puzzle: p.puzzle, sol: p.sol, val: p.puzzle.slice(), notes: Array(81).fill(0), color: Array(81).fill(0), cut: {}, time: 0, bad: 0, tips: 0, done: false, begun: false, timing: false };
   undo = []; redo = []; sel = [G.val.indexOf(0)]; active = 0; lit = 0; flagged.clear(); tip = null; plan = null; paused = false;
   setMode('value'); say(''); save(); render();
 }
@@ -362,6 +362,7 @@ function put(i, d) {
     const other = E.peers[p].find(q => G.val[q] === old);
     if (other === undefined) G.notes[p] |= bit(old); else if (open(other)) (G.cut[other] = G.cut[other] || []).push(p);
   }
+  if (d) G.timing = true; // die Zeit läuft ab der ersten eingetragenen Zahl
   if (d && !lit) lit = d;
   if (!d) return; // eigene Notizen des Feldes bleiben unter der Ziffer erhalten
   if (opt.clean) for (const p of E.peers[i]) if (G.notes[p] & bit(d)) { G.notes[p] &= ~bit(d); (G.cut[i] = G.cut[i] || []).push(p); }
@@ -564,6 +565,7 @@ board.addEventListener('pointermove', e => {
   if (!dragging) return;
   const i = cellAt(e);
   if (i >= 0 && i !== pressed) dragged = true;
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') { if (i >= 0 && dragged && (sel.length !== 1 || sel[0] !== i)) { sel = [i]; if (G.val[i]) lit = G.val[i]; render(); } return; } // Finger: immer nur ein Feld, die Auswahl folgt
   if (i >= 0 && dragged && !sel.includes(i)) { sel = [...sel, i]; render(); }
 });
 function drop(e) {
@@ -610,7 +612,7 @@ addEventListener('keydown', e => {
   else if (k.toLowerCase() === 'h') hint();
   else if (k.toLowerCase() === 'p') setPause(!paused);
 });
-setInterval(() => { if (G && !G.done && !paused && !document.hidden && !document.querySelector('dialog[open]')) { G.time++; showTime(); if (G.time % 10 === 0) save(); } }, 1000);
+setInterval(() => { if (G && G.timing && !G.done && !paused && !document.hidden && !document.querySelector('dialog[open]')) { G.time++; showTime(); if (G.time % 10 === 0) save(); } }, 1000);
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
@@ -618,8 +620,8 @@ function valid(s) {
   try { const g = s.G; return !g.done && g.level >= 0 && g.level < 5 && ['puzzle', 'sol', 'val', 'notes', 'color'].every(k => Array.isArray(g[k]) && g[k].length === 81 && g[k].every(Number.isInteger)) && E.search(g.puzzle, 2).n === 1; } catch { return false; }
 }
 const saved = store.get('game', null);
-if (valid(saved)) { G = saved.G; if (!G.cut || typeof G.cut !== 'object') G.cut = {}; undo = Array.isArray(saved.undo) ? saved.undo : []; sel = [Math.max(0, G.val.indexOf(0))]; setMode('value'); render(); }
-else { start(E.generate(0, 3000) || E.generate(0, 8000)); say('Feld antippen, dann Ziffer. Wischen wählt mehrere Felder.'); }
+if (valid(saved)) { G = saved.G; if (G.timing === undefined) G.timing = G.time > 0; if (!G.cut || typeof G.cut !== 'object') G.cut = {}; undo = Array.isArray(saved.undo) ? saved.undo : []; sel = [Math.max(0, G.val.indexOf(0))]; setMode('value'); render(); }
+else { start(E.generate(0, 3000) || E.generate(0, 8000)); say('Feld antippen, dann Ziffer.'); }
 if (worker) { const l = store.get('level', 1); [l, 0, 1, 2, 3, 4].filter((x, k, a) => a.indexOf(x) === k).forEach(x => worker.postMessage(x)); }
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
