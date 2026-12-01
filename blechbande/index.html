@@ -24,7 +24,7 @@
   #cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; display: block; }
   #big { position: absolute; left: 0; right: 0; top: 24%; text-align: center; pointer-events: none; font: 800 clamp(26px, 6vw, 60px)/1.1 Georgia, serif; text-shadow: 0 2px 0 #000, 0 0 18px #000; padding: 0 12px; }
   #big small { display: block; font: 600 clamp(14px, 2.4vw, 20px)/1.5 "Segoe UI", system-ui, sans-serif; }
-  .screen { position: fixed; inset: 0; overflow: auto; display: grid; place-items: center; padding: 16px; background: rgba(20, 29, 36, .82); touch-action: pan-y; }
+  .screen { position: fixed; inset: 0; overflow: auto; display: grid; place-items: safe center center; z-index: 5; padding: 16px; background: rgba(20, 29, 36, .82); touch-action: pan-y; }
   .box { width: min(460px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
   h1 { font: 800 38px/1.05 Georgia, serif; margin: 0; } h2 { font: 700 23px/1.2 Georgia, serif; margin: 0; }
   p { margin: 0; color: var(--muted); font-size: 14.5px; }
@@ -35,10 +35,18 @@
   label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; } label input { width: 60%; user-select: text; -webkit-user-select: text; } label select { width: 60%; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; } .row button { flex: 1; }
   #list { display: flex; flex-direction: column; gap: 6px; } #list .chip { font-size: 15px; padding: 7px 11px; background: #24333d; }
-  #status { min-height: 1.4em; color: var(--accent); }
+  #status, #roomStatus { min-height: 1.4em; color: var(--accent); }
+  #rooms { display: flex; flex-direction: column; gap: 6px; } #rooms button { display: flex; align-items: center; gap: 10px; text-align: left; } #rooms b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rooms span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .lock { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; } form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+</style>
+<style>
+  .hubhome { position: fixed; z-index: 6; top: calc(8px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: rgba(24, 18, 30, .6); border: 1px solid rgba(255, 255, 255, .35); color: #fff; touch-action: manipulation; }
+  .hubhome svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; } .hubhome:hover { background: rgba(24, 18, 30, .85); } .hubhome:focus-visible { outline: 3px solid #f2b134; outline-offset: 2px; }
+  body:not(:has(.screen:not([hidden]))) .hubhome { display: none; }
 </style>
 </head>
 <body>
+<a class="hubhome" href="../" aria-label="Spielekiste" title="Spielekiste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></a>
 <div id="game">
   <div id="hud"></div>
   <div id="wrap"><canvas id="cv"></canvas><div id="big"></div></div>
@@ -46,17 +54,22 @@
 
 <div class="screen" id="sMenu"><div class="box">
   <h1>Blechbande</h1>
-  <p>Aufziehpanzer auf dem Wohnzimmertisch. Wer zuletzt rollt, gewinnt die Runde.</p>
+
   <label>Dein Name <input id="name" maxlength="12" autocomplete="off"></label>
-  <label>Raum <input id="code" maxlength="24" autocomplete="off" placeholder="frei wählbar"></label>
   <button id="bNet" class="primary">Mitspielen im WLAN</button>
   <button id="bSolo">Allein gegen Computer</button>
   <button id="bDuo">Zu zweit an einer Tastatur</button>
   <p>PC: WASD oder Pfeile fahren, Maus zielt, Klick oder Leertaste schießt. Handy: links fahren, rechts zielen und schießen.</p>
-  <p>WLAN: Alle geben denselben Raum ein. Verbinden braucht Internet (über HiveMQ und EMQX).</p>
-  <button type="button" onclick="location.href='../'">Spielekiste</button>
+  <p>Verbinden braucht Internet (über HiveMQ und EMQX). Klappt der direkte Weg nicht, kann auf Wunsch auch das Spiel verschlüsselt darüber laufen.</p>
 </div></div>
 
+<div class="screen" id="sRooms" hidden><div class="box">
+  <h2 id="roomsTitle">Räume</h2><p id="roomStatus" role="status"></p>
+  <button id="bRelay" class="primary" hidden>Über Server spielen</button>
+  <div id="pList"><div id="rooms"></div><div class="row" style="margin-top:12px"><button id="bMake" class="primary">Raum erstellen</button><button id="bRoomsBack">Zurück</button></div></div>
+  <form id="fMake" hidden><label>Name <input id="rName" maxlength="20" autocomplete="off"></label><label>Passwort <input id="rPw" type="password" maxlength="40" autocomplete="new-password" placeholder="optional"></label><div class="row"><button class="primary">Erstellen</button><button type="button" id="bMakeNo">Abbrechen</button></div></form>
+  <form id="fPw" hidden><label>Passwort <input id="jPw" type="password" maxlength="40" autocomplete="off"></label><div class="row"><button class="primary">Beitreten</button><button type="button" id="bPwNo">Abbrechen</button></div></form>
+</div></div>
 <div class="screen" id="sLobby" hidden><div class="box">
   <h2 id="lobbyTitle">Spielraum</h2>
   <p id="status" role="status"></p>
@@ -66,7 +79,7 @@
     <label>Stärke <select id="oLvl"><option value="0">Leicht</option><option value="1">Mittel</option><option value="2">Schwer</option></select></label>
     <label>Siege zum Gewinn <select id="oWins"><option>3</option><option>5</option><option>10</option></select></label>
   </div>
-  <div class="row"><button id="bStart" class="primary">Start</button><button id="bRetry" hidden>Nochmal versuchen</button><button id="bLeave">Zurück</button></div>
+  <div class="row"><button id="bStart" class="primary">Start</button><button id="bLeave">Zurück</button></div>
 </div></div>
 
 <div class="screen" id="sPause" hidden><div class="box">
@@ -77,7 +90,7 @@
 <script>
 'use strict';
 /* ========== Raum: steckt in der Datei. Wer dieselbe Datei hat, landet im selben Raum. ========== */
-const ROOM = '90a81a79d4d189f100e92f38', SECRET = '95b95532dbc71a40f15c9382dd58a7dc3b3380e6fe54fe68b9d05740c5da674c', VERSION = 1;
+const ROOM = '90a81a79d4d189f100e92f38', SECRET = '95b95532dbc71a40f15c9382dd58a7dc3b3380e6fe54fe68b9d05740c5da674c', VERSION = 2;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 
 const $ = id => document.getElementById(id);
@@ -125,17 +138,18 @@ const Box = (() => {
     }
     return out;
   }
-  const utf = s => new TextEncoder().encode(s), ready = 0; let K1, K2;
+  const utf = s => new TextEncoder().encode(s), K1 = sha256(utf('enc' + SECRET)), K2 = sha256(utf('mac' + SECRET));
+  const main = { a: K1, b: K2 };
   return {
     sha256, hmac, chacha,
-    use(code) { const salt = utf(ROOM); let k = hmac(salt, utf(SECRET + code.normalize('NFC').trim().toLowerCase())); for (let i = 0; i < 3000; i++) k = hmac(k, salt); K1 = hmac(k, utf('enc')); K2 = hmac(k, utf('mac')); return [...hmac(k, utf('topic'))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }, // Raumname ergibt Schlüssel und Kanal
-    seal(obj) { const n = crypto.getRandomValues(new Uint8Array(12)), c = chacha(K1, n, utf(JSON.stringify(obj))), body = cat(n, c); return cat(body, hmac(K2, body).subarray(0, 16)); },
-    open(b) {
+    derive(pw, salt) { let k = hmac(utf(salt).slice(0, 64), utf(pw.normalize('NFC'))); for (let i = 0; i < 3000; i++) k = hmac(k, utf(salt)); return { a: hmac(k, utf('enc')), b: hmac(k, utf('mac')) }; }, // absichtlich langsam gegen Durchprobieren
+    seal(obj, key = main) { const n = crypto.getRandomValues(new Uint8Array(12)), c = chacha(key.a, n, utf(JSON.stringify(obj))), body = cat(n, c); return cat(body, hmac(key.b, body).subarray(0, 16)); },
+    open(b, key = main) {
       if (b.length < 29 || b.length > 20000) return null;
-      const body = b.slice(0, b.length - 16), tag = hmac(K2, body); let bad = 0;
+      const body = b.slice(0, b.length - 16), tag = hmac(key.b, body); let bad = 0;
       for (let i = 0; i < 16; i++) bad |= tag[i] ^ b[b.length - 16 + i];
       if (bad) return null;
-      try { return JSON.parse(new TextDecoder().decode(chacha(K1, body.slice(0, 12), body.slice(12)))); } catch { return null; }
+      try { return JSON.parse(new TextDecoder().decode(chacha(key.a, body.slice(0, 12), body.slice(12)))); } catch { return null; }
     }
   };
 })();
@@ -248,9 +262,9 @@ function step(dt) {
     G.ev.push(['win', W / 2, H / 2, w ? w.slot : 0]); announceScore();
   }
 }
-function unstick(t) {
+function unstick(t, map = G.map) {
   for (let k = 0; k < 2; k++) for (let y = Math.floor((t.y - R) / T); y <= Math.floor((t.y + R) / T); y++) for (let x = Math.floor((t.x - R) / T); x <= Math.floor((t.x + R) / T); x++) {
-    if (!stopsTank(tileAt(G.map, x * T + 1, y * T + 1))) continue;
+    if (!stopsTank(tileAt(map, x * T + 1, y * T + 1))) continue;
     const cx = clamp(t.x, x * T, x * T + T), cy = clamp(t.y, y * T, y * T + T), dx = t.x - cx, dy = t.y - cy, d = Math.hypot(dx, dy);
     if (d === 0) { t.x += t.x < x * T + T / 2 ? -1 : 1; continue; }
     if (d < R) { t.x += dx / d * (R - d); t.y += dy / d * (R - d); }
@@ -382,76 +396,157 @@ const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>&]/g, '').trim()
 const myName = () => cleanName($('name').value);
 
 function signal(m) { const b = Box.seal({ ...m, v: VERSION, from: myId, mid: randHex(6) }); for (const k of brokers) k.publish(b); }
+/* Räume: Der Gastgeber kündigt seinen Raum an. Das Passwort selbst wird nie gesendet, es verschlüsselt den Beitritt. */
+let rooms = new Map(), room = { name: '', key: null }, pending = null, badTries = [];
+const roomName = s => String(s || '').replace(/[\u0000-\u001f<>&]/g, '').trim().slice(0, 20) || 'Raum';
+const b64 = u => btoa(String.fromCharCode(...u)), unb64 = s => { try { return Uint8Array.from(atob(String(s).slice(0, 30000)), c => c.charCodeAt(0)); } catch { return new Uint8Array(0); } };
+/* Ersatzweg: Ist keine direkte Verbindung möglich, laufen die Spieldaten verschlüsselt über die Vermittlung.
+   Wichtiges kommt sicher und in Reihenfolge an (Nummern und Bestätigung), von Spielständen zählt nur der neueste. */
+const wrap = (o, key) => key ? { box: b64(Box.seal(o, key)) } : { o }, unwrap = (m, key) => key ? Box.open(unb64(m.box), key) : m.o && typeof m.o === 'object' ? m.o : null;
+class Relay {
+  constructor(to, sid, key) {
+    Object.assign(this, { to, sid, key, out: [], seq: 0, got: 0, part: '', u: null, uKey: '', uT: 0, ackDue: false, dead: false, lastSend: 0 }); const self = this;
+    this.r = { get readyState() { return self.dead ? 'closed' : 'open'; }, bufferedAmount: 0, onmessage: null, send(s) { for (let i = 0; i < s.length || i === 0; i += 5000) self.out.push({ n: ++self.seq, s: s.slice(i, i + 5000), e: i + 5000 >= s.length ? 1 : 0, t: 0 }); self.soon(); } };
+    this.uc = { get readyState() { return self.dead ? 'closed' : 'open'; }, bufferedAmount: 0, onmessage: null, send(s) { const first = self.u === null; self.u = s; if (first) self.soon(); } };
+    Relay.all.add(this); this.due = 0; this.next = 0;
+  }
+  soon() { if (!this.due) this.due = Math.max(performance.now(), this.lastSend + 65); } // sofort senden, aber höchstens etwa 15-mal pro Sekunde
+  static pump(now) { for (const r of Relay.all) if (r.due && now >= r.due || now >= r.next) { r.due = 0; r.next = now + 85; r.flush(); } } // läuft im Takt des Spiels, auch im Hintergrund
+  flush() {
+    const now = performance.now(), items = []; let size = 0;
+    for (const x of this.out) { if (now - x.t < 700) continue; if (size + x.s.length > 7000 && items.length) break; x.t = now; size += x.s.length; items.push([x.n, x.s, x.e]); }
+    let u = null; if (this.u !== null) { const k = this.u.replace(/"(q|t|ct)":-?[\d.]+,?/g, ''); if (k !== this.uKey || now - this.uT > 1000) { u = this.u; this.uKey = k; this.uT = now; } this.u = null; }
+    if (!items.length && u === null && !this.ackDue) return;
+    this.ackDue = false; this.lastSend = now; signal({ t: 'rl', to: this.to, sid: this.sid, ...wrap({ i: items, u, a: this.got, d: this.dir }, this.key) });
+  }
+  receive(o) {
+    if (!Array.isArray(o.i) || o.d === this.dir) return false;
+    this.out = this.out.filter(x => x.n > num(o.a, 0, 1e9));
+    for (const it of o.i.slice(0, 200)) { if (!Array.isArray(it)) continue; this.ackDue = true; if (it[0] !== this.got + 1) continue; this.got++; this.part += String(it[1]); if (this.part.length > 400000) this.part = ''; if (it[2]) { const s = this.part; this.part = ''; if (this.r.onmessage) this.r.onmessage({ data: s }); } }
+    if (typeof o.u === 'string' && this.uc.onmessage) this.uc.onmessage({ data: o.u });
+    return true;
+  }
+  close() { this.dead = true; Relay.all.delete(this); }
+}
+Relay.all = new Set();
+let lastJoin = null;
+function relayJoin() { // Mitspieler fragt den Gastgeber nach dem Ersatzweg
+  if (!lastJoin || role !== 'browse' || !rooms.has(lastJoin.host)) return backToRooms('Der Raum ist zu.');
+  const { host, key } = lastJoin, sid = randHex(8), rl = new Relay(host, sid, key), me = link = { pc: rl, host, key, relay: rl, open: false, last: performance.now(), r: rl.r, u: rl.uc }; rl.dir = 1;
+  role = 'search'; showRooms(); say('Verbinde …');
+  me.r.onmessage = me.u.onmessage = e => { if (link === me) { me.last = performance.now(); const m = parse(e.data); if (m) fromHost(m); } };
+  signal({ t: 'offer', to: host, rl: sid, ...wrap({ relay: sid, from: myId }, key) });
+  later(() => { if (link === me && !me.open) backToRooms('Der Raum antwortet nicht.'); }, 7000);
+}
+function acceptRelay(m, o) {
+  if (typeof o.relay !== 'string' || o.relay.length > 32 || o.from !== m.from) return; removePeer(m.from);
+  const rl = new Relay(m.from, o.relay, room.key), p = { id: m.from, pc: rl, relay: rl, r: rl.r, u: rl.uc, last: performance.now() }; rl.dir = 0; peers.set(m.from, p);
+  rl.r.onmessage = rl.uc.onmessage = ev => { if (peers.get(p.id) !== p) return; p.last = performance.now(); const x = parse(ev.data); if (x) fromPeer(p, x); };
+  signal({ t: 'answer', to: m.from, ...wrap({ relay: o.relay }, room.key) });
+}
+function onRelay(m) {
+  const c = role === 'host' ? peers.get(m.from) : link && link.host === m.from ? link : null; if (!c || !c.relay || c.relay.sid !== m.sid) return;
+  const o = unwrap(m, c.relay.key); if (o && c.relay.receive(o)) c.last = performance.now();
+}
 function onSignal(bytes) {
   const m = Box.open(bytes);
-  if (!m || m.v !== VERSION || m.from === myId || typeof m.from !== 'string' || seenMsgs.has(m.mid)) return; // kommt über beide Server doppelt
+  if (!m || m.v !== VERSION || m.from === myId || typeof m.from !== 'string' || m.from.length > 32 || seenMsgs.has(m.mid)) return; // kommt über beide Server doppelt
   seenMsgs.add(m.mid); if (seenMsgs.size > 500) seenMsgs = new Set([...seenMsgs].slice(-200));
   if (m.to && m.to !== myId) return;
+  const mine = link && link.host === m.from;
   if (m.t === 'who' && role === 'host') beacon();
-  else if (m.t === 'host') {
-    if (role === 'search' && !link && !ignoreHosts.has(m.from)) connectTo(m.from);
-    else if (role === 'host') { // zwei Gastgeber: der mit mehr Spielern bleibt, sonst die kleinere Kennung
-      const n = players.length; if (m.n > n || m.n === n && m.from < myId) { say('Anderer Raum gefunden, verbinde neu …'); rejoin(m.from); }
-    }
-  }
+  else if (m.t === 'host' && (role === 'browse' || role === 'search')) { if (rooms.size < 40 || rooms.has(m.from)) rooms.set(m.from, { name: roomName(m.name), n: num(m.n, 1, 4), pw: !!m.pw, run: !!m.run, seen: performance.now() }); drawRooms(); }
+  else if (m.t === 'rl') onRelay(m);
+  else if (m.t === 'bye' && role === 'host') { const p = peers.get(m.from); if (p && p.relay && p.relay.sid === m.sid) removePeer(m.from); }
+  else if (m.t === 'gone') { if (link && link.relay && link.open && link.host === m.from) return lostHost(); rooms.delete(m.from); drawRooms(); }
   else if (m.t === 'offer' && role === 'host') acceptPeer(m);
-  else if (m.t === 'answer' && link && link.host === m.from && link.pc.signalingState === 'have-local-offer') link.pc.setRemoteDescription({ type: 'answer', sdp: String(m.sdp) }).catch(() => fail());
-  else if (m.t === 'full' && link && link.host === m.from) { dropLink(); say('Der Raum ist voll (4 Spieler).'); $('bRetry').hidden = false; }
+  else if (m.t === 'answer' && mine && link.relay) {
+    const a = unwrap(m, link.key); if (!a || a.relay !== link.relay.sid || link.open) return;
+    link.open = true; link.last = performance.now(); role = 'client'; link.r.send(JSON.stringify({ k: 'join', name: myName() })); showLobby();
+  }
+  else if (m.t === 'answer' && mine && link.pc.signalingState === 'have-local-offer') {
+    const a = link.key ? Box.open(unb64(m.box), link.key) : m;
+    if (a && typeof a.sdp === 'string') link.pc.setRemoteDescription({ type: 'answer', sdp: a.sdp }).catch(() => fail());
+  }
+  else if (m.t === 'full' && mine && !link.open) backToRooms('Der Raum ist voll.');
+  else if (m.t === 'badpw' && mine && !link.open) backToRooms('Falsches Passwort.');
 }
-const beacon = () => signal({ t: 'host', n: players.length });
+const beacon = () => signal({ t: 'host', n: players.length, name: room.name, pw: !!room.key, run: !!G });
 
 function leaveNet() {
+  if (role === 'host') signal({ t: 'gone' }); if (link && link.relay) signal({ t: 'bye', to: link.host, sid: link.relay.sid });
   joinNo++; timers.forEach(t => { clearTimeout(t); clearInterval(t); }); timers = [];
   brokers.forEach(b => b.close()); brokers = []; dropLink();
   for (const p of peers.values()) try { p.pc.close(); } catch { /* egal */ }
   peers.clear(); players = []; G = null; view = null; mySlot = -1;
 }
-function rejoin(host) { leaveNet(); joinNet(host); }
-let roomTopic = ROOM;
-function joinNet(direct) {
-  leaveNet(); roomTopic = Box.use($('code').value); role = 'search'; ignoreHosts.clear(); showLobby(); say('Suche Mitspieler …'); $('bRetry').hidden = true;
-  if (typeof RTCPeerConnection === 'undefined') return say('Dieser Browser kann keine direkte Verbindung. Nimm Chrome, Edge, Firefox oder Safari.');
-  let first = true;
-  brokers = BROKERS.map(u => new Broker(u, 'blechbande/' + ROOM, onSignal, () => {
-    signal({ t: 'who' });
-    if (!first) return;
-    first = false;
-    if (direct) connectTo(direct);
-    for (const ms of [900, 1800]) later(() => { if (role === 'search' && !link) signal({ t: 'who' }); }, ms);
-    later(hostIfAlone, 3000 + Math.random() * 900);
-  }));
-  later(() => { if (role === 'search' && !brokers.some(b => b.ready)) { say('Die Vermittlung ist nicht erreichbar. Prüfe das Internet. In Firmennetzen ist sie oft gesperrt.'); $('bRetry').hidden = false; } }, 9000);
-  every(() => { // Server nachverbinden, falls einer ausfällt
-    brokers = brokers.map((b, i) => b.dead && (role === 'host' || role === 'search') ? new Broker(BROKERS[i], 'blechbande/' + ROOM, onSignal, () => { if (role === 'host') beacon(); else signal({ t: 'who' }); }) : b);
-  }, 12000);
+function browse(msg) {
+  leaveNet(); role = 'browse'; rooms.clear(); room = { name: '', key: null }; showRooms(); say(msg || '');
+  if (typeof RTCPeerConnection === 'undefined') return say('Dieser Browser kann keine direkte Verbindung.');
+  const ready = () => { if (role === 'host') beacon(); else if (role !== 'client') signal({ t: 'who' }); drawRooms(); }, dial = u => new Broker(u, 'blechbande/' + ROOM, onSignal, ready);
+  brokers = BROKERS.map(dial);
+  later(() => { if (role === 'browse' && !brokers.some(b => b.ready)) say('Vermittlung nicht erreichbar.'); }, 9000);
+  every(() => { if (role === 'host' || role === 'browse' || role === 'search' || link && link.relay) brokers = brokers.map((b, i) => b.dead ? dial(BROKERS[i]) : b); }, 12000);
+  every(() => { const t = performance.now(); for (const [id, r] of rooms) if (t - r.seen > 11000) rooms.delete(id); if (role === 'browse') drawRooms(); }, 1000);
 }
-function hostIfAlone() {
-  if (role !== 'search' || link) return;
-  role = 'host'; players = [{ id: myId, name: myName(), slot: 0, peer: null }]; mySlot = 0;
-  say('Raum offen.'); beacon(); every(beacon, 4000); every(heartbeat, 1000); showLobby();
+function makeRoom(name, pw) {
+  role = 'host'; room = { name: roomName(name), key: pw ? Box.derive(pw, ROOM + myId) : null }; badTries = [];
+  players = [{ id: myId, name: myName(), slot: 0, peer: null }]; mySlot = 0; beacon(); every(() => { if (role === 'host') beacon(); }, 4000); every(heartbeat, 1000); say(''); showLobby();
+}
+function joinRoom(id, pw) {
+  const r = rooms.get(id); if (!r || link) return;
+  if (r.pw && pw === undefined) { pending = id; showRooms('pw'); return; }
+  const key = r.pw ? Box.derive(pw, ROOM + id) : null; lastJoin = { host: id, key }; role = 'search'; showRooms(); connectTo(id, key);
+}
+function backToRooms(msg) { dropLink(); role = 'browse'; showRooms(); say(msg); }
+function showRooms(part = 'list', relay = false) {
+  $('bRelay').hidden = !relay;
+  $('sMenu').hidden = $('sPause').hidden = $('sLobby').hidden = true; $('sRooms').hidden = false; clearHud();
+  $('pList').hidden = part !== 'list'; $('fMake').hidden = part !== 'make'; $('fPw').hidden = part !== 'pw';
+  $('roomsTitle').textContent = part === 'make' ? 'Raum erstellen' : part === 'pw' ? rooms.get(pending).name : 'Räume';
+  if (part === 'make') { $('rName').value = roomName('Raum ' + myName()); $('rPw').value = ''; } if (part === 'pw') { $('jPw').value = ''; $('jPw').focus(); } drawRooms();
+}
+let roomsKey = '';
+function drawRooms() {
+  const l = [...rooms].sort((a, b) => a[1].name.localeCompare(b[1].name)), ready = brokers.some(b => b.ready), key = JSON.stringify([l.map(([i, r]) => [i, r.name, r.n, r.pw, r.run]), role, ready]);
+  if (key === roomsKey && $('rooms').childNodes.length) return; roomsKey = key; const box = $('rooms'); box.replaceChildren();
+  for (const [id, r] of l) {
+    const b = document.createElement('button'), n = document.createElement('b'), c = document.createElement('span'); n.textContent = r.name; c.textContent = (r.run ? 'läuft, ' : '') + r.n + '/4'; b.append(n);
+    if (r.pw) { const s = document.createElement('div'); s.innerHTML = '<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="Passwort"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>'; b.append(s.firstChild); }
+    b.append(c); b.disabled = r.n >= 4 || role !== 'browse'; b.onclick = () => joinRoom(id); box.append(b);
+  }
+  if (!l.length) { const p = document.createElement('p'); p.textContent = ready ? 'Noch kein Raum offen.' : 'Verbinde …'; box.append(p); }
+  $('bMake').disabled = role !== 'browse' || !ready;
 }
 function newPc() { return new RTCPeerConnection({ iceServers: [] }); } // nur direkte Verbindung im selben Netz
 function gathered(pc) { return new Promise(res => { if (pc.iceGatheringState === 'complete') return res(); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') res(); }); setTimeout(res, 2000); }); }
 const parse = d => { if (typeof d !== 'string' || d.length > 30000) return null; try { const m = JSON.parse(d); return m && typeof m === 'object' ? m : null; } catch { return null; } };
 
-async function connectTo(host) { // Mitspieler -> Gastgeber
-  const pc = newPc(), me = link = { pc, host, open: false, last: performance.now() };
-  say('Raum gefunden, verbinde …');
+async function connectTo(host, key) { // Mitspieler -> Gastgeber
+  const pc = newPc(), me = link = { pc, host, key, open: false, last: performance.now() };
+  pc.onconnectionstatechange = () => { if (link === me && !me.open && pc.connectionState === 'failed') fail(); };
+  say('Verbinde …');
   me.r = pc.createDataChannel('r'); me.u = pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 });
-  me.r.onopen = () => { if (link !== me) return; me.open = true; me.last = performance.now(); role = 'client'; say('Verbunden.'); me.r.send(JSON.stringify({ k: 'join', name: myName() })); showLobby(); brokers.forEach(b => b.close()); };
+  me.r.onopen = () => { if (link !== me) return; me.open = true; me.last = performance.now(); role = 'client'; me.r.send(JSON.stringify({ k: 'join', name: myName() })); showLobby(); brokers.forEach(b => b.close()); };
   me.r.onclose = () => { if (link === me && me.open) lostHost(); };
   me.r.onmessage = me.u.onmessage = e => { if (link === me) { me.last = performance.now(); const m = parse(e.data); if (m) fromHost(m); } };
-  try { await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); if (link === me) signal({ t: 'offer', to: host, sdp: pc.localDescription.sdp }); } catch { return fail(); }
-  later(() => { if (link === me && !me.open) { if (pc.signalingState === 'have-local-offer') { ignoreHosts.add(host); dropLink(); say('Suche weiter …'); signal({ t: 'who' }); later(hostIfAlone, 2500); } } }, 7000);
-  later(() => { if (link === me && !me.open) fail(); }, 15000);
+  try { await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); if (link === me) signal(key ? { t: 'offer', to: host, box: b64(Box.seal({ sdp: pc.localDescription.sdp, from: myId }, key)) } : { t: 'offer', to: host, sdp: pc.localDescription.sdp }); } catch { return fail(); }
+  later(() => { if (link === me && !me.open && pc.signalingState === 'have-local-offer') backToRooms('Der Raum antwortet nicht.'); }, 7000);
+  later(() => { if (link === me && !me.open) fail(); }, 7000);
 }
 function dropLink() { if (link) { const l = link; link = null; try { l.pc.close(); } catch { /* egal */ } } }
-function fail() { if (link) ignoreHosts.add(link.host); dropLink(); role = 'search'; say('Gefunden, aber keine direkte Verbindung möglich. Seid ihr im selben WLAN? Gäste- und Firmen-WLAN trennen Geräte oft, dann hilft ein Handy-Hotspot.'); $('bRetry').hidden = false; }
-function lostHost() { if (role !== 'client') return; say('Verbindung verloren, suche neu …'); rejoin(); }
+function fail() { dropLink(); role = 'browse'; showRooms('list', true); say('Keine direkte Verbindung möglich.'); }
+function lostHost() { if (role === 'client') browse('Der Raum wurde geschlossen.'); }
 
 async function acceptPeer(m) { // Gastgeber nimmt an
-  if (typeof m.sdp !== 'string') return;
   if (players.length >= 4 && !peers.has(m.from)) return signal({ t: 'full', to: m.from });
+  if (room.key) {
+    const t = performance.now(); badTries = badTries.filter(x => t - x[0] < 60000);
+    const o = badTries.length < 60 && badTries.filter(x => x[1] === m.from).length < 6 ? Box.open(unb64(m.box), room.key) : null; // je Minute höchstens 6 Fehlversuche pro Person, 60 insgesamt
+    if (!o || o.from !== m.from) { if (badTries.length < 60) badTries.push([t, m.from]); return signal({ t: 'badpw', to: m.from }); }
+    m.sdp = o.sdp; if (o.relay) return acceptRelay(m, o);
+  } else if (m.rl && m.o && typeof m.o === 'object') return acceptRelay(m, m.o);
+  if (typeof m.sdp !== 'string') return;
   if (peers.size > 8) return;
   removePeer(m.from);
   const pc = newPc(), p = { id: m.from, pc, r: null, u: null, last: performance.now() }; peers.set(m.from, p);
@@ -460,7 +555,7 @@ async function acceptPeer(m) { // Gastgeber nimmt an
     c.onmessage = ev => { p.last = performance.now(); const x = parse(ev.data); if (x) fromPeer(p, x); };
     if (c.label === 'r') c.onclose = () => { if (peers.get(p.id) === p) removePeer(p.id); };
   };
-  try { await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); signal({ t: 'answer', to: m.from, sdp: pc.localDescription.sdp }); } catch { removePeer(m.from); }
+  try { await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); const a = { sdp: pc.localDescription.sdp }; signal(room.key ? { t: 'answer', to: m.from, box: b64(Box.seal(a, room.key)) } : { t: 'answer', to: m.from, ...a }); } catch { removePeer(m.from); }
   later(() => { if (peers.get(p.id) === p && (!p.r || p.r.readyState !== 'open')) removePeer(p.id); }, 16000);
 }
 function removePeer(id) {
@@ -474,7 +569,7 @@ const sendTo = (p, m) => { if (p.r && p.r.readyState === 'open') try { p.r.send(
 const sendAll = m => { const s = JSON.stringify(m); for (const p of peers.values()) if (p.r && p.r.readyState === 'open') try { p.r.send(s); } catch { /* egal */ } };
 function sendLobby() {
   const list = players.map(p => ({ slot: p.slot, name: p.name }));
-  for (const p of peers.values()) { const q = players.find(x => x.id === p.id); if (q) sendTo(p, { k: 'lobby', list, set, you: q.slot, run: !!G }); }
+  for (const p of peers.values()) { const q = players.find(x => x.id === p.id); if (q) sendTo(p, { k: 'lobby', list, set, you: q.slot, run: !!G, name: room.name }); }
   drawLobby();
 }
 function heartbeat() {
@@ -510,7 +605,7 @@ function sendSnap() {
 /* --- Mitspieler empfängt --- */
 let snaps = [], clockOff = null, lobbyData = { list: [], set, you: -1 };
 function fromHost(m) {
-  if (m.k === 'lobby') { lobbyData = { list: Array.isArray(m.list) ? m.list.slice(0, 4).map(p => ({ slot: num(p.slot, 0, 3), name: cleanName(p.name) })) : [], set: m.set || set }; mySlot = num(m.you, 0, 3); if (!m.run && !view) showLobby(); drawLobby(); }
+  if (m.k === 'lobby') { lobbyData = { list: Array.isArray(m.list) ? m.list.slice(0, 4).map(p => ({ slot: num(p.slot, 0, 3), name: cleanName(p.name) })) : [], set: m.set || set }; mySlot = num(m.you, 0, 3); room.name = roomName(m.name); if (!m.run && !view) showLobby(); drawLobby(); }
   else if (m.k === 'round') {
     const map = String(m.map).split(''); if (map.length !== COLS * ROWS || map.some(c => !'.#cb~'.includes(c)) || !Array.isArray(m.tanks)) return;
     view = { round: m.n, map, phase: 'count', timer: 3, zone: null, bullets: [], pups: [], text: ['', ''],
@@ -524,12 +619,24 @@ function fromHost(m) {
   else if (m.k === 's' && view && m.n === view.round && Array.isArray(m.p) && Array.isArray(m.b) && Array.isArray(m.u)) {
     if (snaps.length && m.q <= snaps[snaps.length - 1].q) return;
     const off = performance.now() - m.t; clockOff = clockOff === null || Math.abs(off - clockOff) > 500 ? off : off < clockOff ? off : clockOff + (off - clockOff) * .02;
+    const prev = snaps[snaps.length - 1], gap = prev ? Math.min(220, m.t - prev.t) : 90; jitter = Math.max(jitter * .96, Math.min(300, off - clockOff)); gapAvg += (gap - gapAvg) * .15;
     snaps.push(m); if (snaps.length > 12) snaps.shift();
   }
 }
+let jitter = 0, gapAvg = 40, me1 = null, predT = 0;
+/* Eigener Panzer: Bewegung sofort zeigen und an den Gastgeber angleichen */
+function predict(i, t) {
+  const now = performance.now(), dt = Math.min(.05, (now - predT) / 1000); predT = now;
+  if (!t || !t.alive || view.phase !== 'play') { me1 = null; return; }
+  if (!me1 || me1.round !== view.round || Math.hypot(me1.x - t.x, me1.y - t.y) > 75) me1 = { round: view.round, x: t.x, y: t.y, a: t.a };
+  const l = Math.hypot(i.mx, i.my);
+  if (l > .15) { const want = Math.atan2(i.my, i.mx), sp = (t.fl & 4 ? 205 : 135) * Math.min(1, l); me1.a = turn(me1.a, want, 9 * dt); const f = Math.max(.2, Math.cos(wrapA(want - me1.a))); me1.x += Math.cos(me1.a) * sp * f * dt; me1.y += Math.sin(me1.a) * sp * f * dt; unstick(me1, view.map); } else me1.a = turn(me1.a, t.a, 4 * dt);
+  const k = Math.min(1, dt * (l > .15 ? 2 : 6)); me1.x += (t.x - me1.x) * k; me1.y += (t.y - me1.y) * k;
+  t.x = me1.x; t.y = me1.y; t.a = me1.a; if (i.aim !== null) t.tu = i.aim;
+}
 function interpolate() {
   if (!snaps.length) return;
-  const t = performance.now() - clockOff - 65; let a = snaps[0], b = snaps[snaps.length - 1];
+  const t = performance.now() - clockOff - clamp(jitter + gapAvg + 15, 50, 330); let a = snaps[0], b = snaps[snaps.length - 1];
   for (let i = 0; i < snaps.length - 1; i++) if (snaps[i].t <= t && snaps[i + 1].t >= t) { a = snaps[i]; b = snaps[i + 1]; }
   if (t >= b.t) a = b;
   const k = a === b ? 0 : clamp((t - a.t) / (b.t - a.t), 0, 1), mix = (x, y) => num(x, -50, 1100) + (num(y, -50, 1100) - num(x, -50, 1100)) * k;
@@ -537,6 +644,7 @@ function interpolate() {
   view.tanks.forEach((v, i) => { const p = a.p[i], q = b.p[i]; if (!p || !q) return; v.x = mix(p[0], q[0]); v.y = mix(p[1], q[1]); v.a = num(p[2], -99, 99) + wrapA(num(q[2], -99, 99) - num(p[2], -99, 99)) * k; v.tu = num(p[3], -99, 99) + wrapA(num(q[3], -99, 99) - num(p[3], -99, 99)) * k; v.hp = num(q[4], 0, 4); v.alive = q[5] === 1; v.shield = num(q[6], 0, 2); v.fl = num(q[7], 0, 15); });
   const old = new Map(a.b.map(x => [x[0], x])), ex = a === b ? clamp((t - b.t) / 1000, 0, .1) : 0;
   view.bullets = b.b.slice(0, 80).map(x => { const o = old.get(x[0]); return o && a !== b ? { x: mix(o[1], x[1]), y: mix(o[2], x[2]), vx: x[3], vy: x[4], o: num(x[5], 0, 3) } : { x: num(x[1], 0, W) + num(x[3], -999, 999) * ex, y: num(x[2], 0, H) + num(x[4], -999, 999) * ex, vx: x[3], vy: x[4], o: num(x[5], 0, 3) }; });
+  predict(playing() ? readInput(0) : idle(), view.tanks.find(q => q.slot === mySlot));
   view.pups = b.u.slice(0, 12).filter(p => PUPS[p[3]]).map(p => ({ x: num(p[1], 0, W), y: num(p[2], 0, H), k: p[3] }));
 }
 
@@ -579,7 +687,7 @@ function readInput(which) { // 0 = alles, 1 = linke Tastatur, 2 = rechte Tastatu
   if (lastAim && performance.now() - lastAim.t < 1200) i.aim = lastAim.a; else if (mouse.used && me) i.aim = Math.atan2(mouse.y - me.y, mouse.x - me.x);
   return i;
 }
-const playing = () => $('sMenu').hidden && $('sLobby').hidden && $('sPause').hidden;
+const playing = () => $('sMenu').hidden && $('sRooms').hidden && $('sLobby').hidden && $('sPause').hidden;
 let lastIn = '', lastInT = 0;
 function feedInput() {
   const on = playing();
@@ -724,29 +832,32 @@ function banner(v) {
 
 /* ========== Ablauf ========== */
 let statusText = '';
-function say(t) { statusText = t; $('status').textContent = t; }
-function showGame() { $('sMenu').hidden = $('sLobby').hidden = true; fit(); if (document.activeElement) document.activeElement.blur(); try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch { /* egal */ } }
-function showLobby() { $('sMenu').hidden = true; $('sPause').hidden = true; $('sLobby').hidden = false; $('big').textContent = ''; bannerKey = ''; drawLobby(); }
-function showMenu() { role = 'menu'; leaveNet(); role = 'menu'; $('sLobby').hidden = $('sPause').hidden = true; $('sMenu').hidden = false; $('big').textContent = ''; bannerKey = ''; $('hud').replaceChildren(); hudKey = ''; }
+function say(t) { statusText = t; $('status').textContent = $('roomStatus').textContent = t; }
+function clearHud() { $('big').textContent = ''; bannerKey = ''; $('hud').replaceChildren(); hudKey = ''; }
+function showGame() { $('sMenu').hidden = $('sRooms').hidden = $('sLobby').hidden = true; fit(); if (document.activeElement) document.activeElement.blur(); try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch { /* egal */ } }
+function showLobby() { $('sMenu').hidden = $('sRooms').hidden = true; $('sPause').hidden = true; $('sLobby').hidden = false; $('big').textContent = ''; bannerKey = ''; drawLobby(); }
+function showMenu() { leaveNet(); role = 'menu'; $('sLobby').hidden = $('sRooms').hidden = $('sPause').hidden = true; $('sMenu').hidden = false; $('big').textContent = ''; bannerKey = ''; $('hud').replaceChildren(); hudKey = ''; }
 function drawLobby() {
   const list = role === 'client' ? lobbyData.list : players, boss = role !== 'client' && role !== 'search', l = $('list'); l.replaceChildren();
   for (const p of list) { const c = document.createElement('div'); c.className = 'chip'; c.style.borderLeftColor = COLORS[p.slot]; const b = document.createElement('b'); b.textContent = p.name + (p.slot === mySlot && role !== 'duo' ? ' (du)' : ''); c.append(b); l.append(c); }
-  $('lobbyTitle').textContent = role === 'local' ? 'Gegen Computer' : role === 'duo' ? 'Zu zweit' : 'WLAN-Raum';
+  $('lobbyTitle').textContent = role === 'local' ? 'Gegen Computer' : role === 'duo' ? 'Zu zweit' : room.name;
   $('settings').hidden = !boss; $('settings').style.display = boss ? 'contents' : 'none'; $('bStart').hidden = !boss;
   const bots = Math.min(set.bots, 4 - list.length); $('bStart').disabled = list.length + bots < 2; $('oBots').value = set.bots; $('oLvl').value = set.lvl; $('oWins').value = set.wins;
-  if (role === 'client') say('Verbunden. Der Gastgeber startet das Spiel.'); else if (role === 'local' || role === 'duo') say(role === 'duo' ? 'Rot: WASD und Leertaste. Blau: Pfeile und Enter. Das Rohr zeigt in Fahrtrichtung.' : '');
+  if (role === 'client') say('Warte auf den Gastgeber …'); else if (role === 'local' || role === 'duo') say(role === 'duo' ? 'Rot: WASD und Leertaste. Blau: Pfeile und Enter. Das Rohr zeigt in Fahrtrichtung.' : '');
 }
 function togglePause() { if (!$('sPause').hidden) { $('sPause').hidden = true; return; } if (!playing()) return; $('pauseInfo').textContent = role === 'local' || role === 'duo' ? 'Das Spiel ist angehalten.' : 'Das Spiel läuft im WLAN weiter.'; $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; $('sPause').hidden = false; keys.clear(); mouse.down = false; }
-$('code').value = store.get('code', '');
-$('bNet').onclick = () => { audio(); if (!$('code').value.trim()) return $('code').focus(); store.set('code', $('code').value); store.set('name', myName()); joinNet(); };
+$('bNet').onclick = () => { audio(); store.set('name', myName()); browse(); };
 $('bSolo').onclick = () => { audio(); store.set('name', myName()); leaveNet(); role = 'local'; mySlot = 0; players = [{ id: myId, name: myName(), slot: 0 }]; if (!set.bots) set.bots = 2; showLobby(); };
 $('bDuo').onclick = () => { audio(); leaveNet(); role = 'duo'; mySlot = -1; players = [{ id: 'p1', name: 'Rot', slot: 0 }, { id: 'p2', name: 'Blau', slot: 1 }]; showLobby(); };
 $('bStart').onclick = () => { audio(); if (!$('bStart').disabled) newMatch(); };
-$('bRetry').onclick = () => joinNet(); $('bLeave').onclick = showMenu; $('bQuit').onclick = showMenu; $('bResume').onclick = togglePause;
+$('bLeave').onclick = () => { if (role === 'local' || role === 'duo') showMenu(); else browse(); }; $('bRoomsBack').onclick = showMenu; $('bRelay').onclick = relayJoin; $('bMake').onclick = () => { say(''); showRooms('make'); }; $('bMakeNo').onclick = $('bPwNo').onclick = () => showRooms();
+$('fMake').onsubmit = e => { e.preventDefault(); if (role === 'browse') makeRoom($('rName').value, $('rPw').value); $('rPw').value = ''; };
+$('fPw').onsubmit = e => { e.preventDefault(); const pw = $('jPw').value; $('jPw').value = ''; if (role === 'browse' && pw) { if (rooms.has(pending)) joinRoom(pending, pw); else backToRooms('Der Raum ist zu.'); } };
+$('bQuit').onclick = showMenu; $('bResume').onclick = togglePause;
 $('bSound').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; };
 for (const [id, k] of [['oBots', 'bots'], ['oLvl', 'lvl'], ['oWins', 'wins']]) $(id).onchange = () => { set[k] = +$(id).value; if (role === 'host') sendLobby(); else drawLobby(); };
 $('name').value = store.get('name', '') || 'Spieler ' + Math.floor(rnd(1, 99));
-addEventListener('pagehide', () => { for (const p of peers.values()) try { p.pc.close(); } catch { /* egal */ } dropLink(); brokers.forEach(b => b.close()); });
+addEventListener('pagehide', () => { if (role === 'host') signal({ t: 'gone' }); if (link && link.relay) signal({ t: 'bye', to: link.host, sid: link.relay.sid }); for (const p of peers.values()) try { p.pc.close(); } catch { /* egal */ } dropLink(); brokers.forEach(b => b.close()); });
 
 const STEP = 1 / 60; let acc = 0, lastTick = performance.now(), snapT = 0;
 function tick() { // feste Schrittweite; läuft über einen Worker weiter, wenn der Tab im Hintergrund ist
@@ -756,6 +867,7 @@ function tick() { // feste Schrittweite; läuft über einen Worker weiter, wenn 
   while (acc >= STEP) { acc -= STEP; if (G && !paused) step(STEP); }
   if (G && G.ev.length) { if (role === 'host') sendAll({ k: 'ev', e: G.ev.map(e => e.map(x => typeof x === 'number' ? Math.round(x) : x)) }); G.ev.forEach(playEvent); G.ev = []; }
   if (now - snapT > 31) { snapT = now; sendSnap(); }
+  Relay.pump(now);
 }
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),15)'], { type: 'text/javascript' }))); w.onmessage = tick; w.onerror = () => setInterval(tick, 15); } catch { setInterval(tick, 15); }
 setInterval(() => { if (role === 'client' && link && link.open) try { link.r.send('{"k":"hb"}'); } catch { /* egal */ } }, 1000);

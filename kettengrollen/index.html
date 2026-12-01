@@ -57,8 +57,14 @@
   #rooms { display: flex; flex-direction: column; gap: 6px; } #rooms button { display: flex; align-items: center; gap: 10px; text-align: left; } #rooms b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rooms span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
   .lock { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; } form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 </style>
+<style>
+  .hubhome { position: fixed; z-index: 6; top: calc(8px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: rgba(24, 18, 30, .6); border: 1px solid rgba(255, 255, 255, .35); color: #fff; touch-action: manipulation; }
+  .hubhome svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; } .hubhome:hover { background: rgba(24, 18, 30, .85); } .hubhome:focus-visible { outline: 3px solid #f2b134; outline-offset: 2px; }
+  body:not(:has(.screen:not([hidden]))) .hubhome { display: none; }
+</style>
 </head>
 <body>
+<a class="hubhome" href="../" aria-label="Spielekiste" title="Spielekiste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></a>
 <canvas id="cv"></canvas>
 <div id="top"></div><div id="big"></div>
 <div id="hudB" hidden><div id="bar"><div id="weapons"></div></div>
@@ -71,7 +77,6 @@
   <label>Dein Name <input id="name" maxlength="12" autocomplete="off"></label>
   <button id="bNet" class="primary">Mitspielen im WLAN</button>
   <button id="bLocal">An diesem Gerät spielen</button>
-  <button type="button" onclick="location.href='../'">Spielekiste</button>
   <p>WLAN: Verbinden braucht Internet (über HiveMQ und EMQX). Klappt der direkte Weg nicht, kann auf Wunsch auch das Spiel verschlüsselt darüber laufen.</p>
 </div></div>
 <div class="screen" id="sRooms" hidden><div class="box">
