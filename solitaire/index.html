@@ -33,6 +33,7 @@
     border: 1px solid var(--line); border-radius: 8px; padding: 5px 13px;
   }
   button:hover:not(:disabled) { border-color: var(--accent); }
+  [hidden] { display: none !important; }
   button:disabled { opacity: .4; cursor: default; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #2a1d05; font-weight: 600; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -788,7 +789,8 @@ function showStats() {
   $('dStats').showModal();
 }
 let saveTimer = 0;
-function saveNow() { clearTimeout(saveTimer); store.set('solitaire.game', { S, deck }); }
+let choosing = false; // Auswahl beim ersten Öffnen: noch nichts speichern
+function saveNow() { clearTimeout(saveTimer); if (!choosing) store.set('solitaire.game', { S, deck }); }
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); } // gesammelt, nicht bei jedem Zug
 function valid(g) {
   if (!g || !g.S || !Array.isArray(g.deck) || g.S.won) return false;
@@ -809,7 +811,10 @@ $('dWin').addEventListener('close', stopFx);
 $('bNew').onclick = () => { stopAuto(); render(); $('dNew').showModal(); };
 $('bWinNew').onclick = () => { $('dWin').close(); $('dNew').showModal(); };
 $('bAgain').onclick = () => { $('dNew').close(); newGame(S.draw, deck); };
-document.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => { $('dNew').close(); newGame(+b.dataset.draw); });
+function choose(on) { choosing = on; $('bAgain').hidden = $('dNew').querySelector('[data-close]').hidden = on; }
+$('dNew').addEventListener('cancel', e => { if (choosing) e.preventDefault(); });
+$('dNew').addEventListener('close', () => { if (choosing) $('dNew').showModal(); });
+document.querySelectorAll('[data-draw]').forEach(b => b.onclick = () => { choose(false); $('dNew').close(); newGame(+b.dataset.draw); });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 addEventListener('keydown', e => {
   if (fx && !document.querySelector('dialog[open]')) { e.preventDefault(); return fx.end(); }
@@ -826,7 +831,7 @@ addEventListener('resize', () => { layout(); render(); });
 build(); startFinder();
 const saved = store.get('solitaire.game', null);
 if (valid(saved)) { S = saved.S; deck = saved.deck; layout(); render(); }
-else { newGame(1); say((S.solvable ? 'Dieses Blatt ist lösbar. ' : '') + 'Karte anklicken oder ziehen. Leertaste zieht vom Stapel, H gibt einen Tipp.'); }
+else { choose(true); newGame(1); say(''); $('dNew').showModal(); }
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
 </body>
