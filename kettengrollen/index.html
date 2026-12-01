@@ -75,13 +75,13 @@
 <div class="screen" id="sMenu"><div class="box">
   <h1>Kettengrollen</h1>
   <label>Dein Name <input id="name" maxlength="12" autocomplete="off"></label>
-  <button id="bNet" class="primary">Mitspielen im WLAN</button>
+  <div class="row"><button id="bWlan" class="primary">WLAN</button><button id="bOnline" class="primary">Online</button></div>
   <button id="bLocal">An diesem Gerät spielen</button>
-  <p>WLAN: Verbinden braucht Internet (über HiveMQ und EMQX). Klappt der direkte Weg nicht, kann auf Wunsch auch das Spiel verschlüsselt darüber laufen.</p>
+  <p>Verbunden wird über HiveMQ und EMQX, bei Online läuft auch das Spiel verschlüsselt darüber.</p>
 </div></div>
 <div class="screen" id="sRooms" hidden><div class="box">
   <h2 id="roomsTitle">Räume</h2><p id="roomStatus" role="status"></p>
-  <button id="bRelay" class="primary" hidden>Über Server spielen</button>
+
   <div id="pList"><div id="rooms"></div><div class="row" style="margin-top:12px"><button id="bMake" class="primary">Raum erstellen</button><button id="bRoomsBack">Zurück</button></div></div>
   <form id="fMake" hidden><label>Name <input id="rName" maxlength="20" autocomplete="off"></label><label>Passwort <input id="rPw" type="password" maxlength="40" autocomplete="new-password" placeholder="optional"></label><div class="row"><button class="primary">Erstellen</button><button type="button" id="bMakeNo">Abbrechen</button></div></form>
   <form id="fPw" hidden><label>Passwort <input id="jPw" type="password" maxlength="40" autocomplete="off"></label><div class="row"><button class="primary">Beitreten</button><button type="button" id="bPwNo">Abbrechen</button></div></form>
@@ -106,7 +106,7 @@
 <script>
 'use strict';
 /* ========== Raum: steckt in der Datei. Wer dieselbe Datei hat, landet im selben Raum. ========== */
-const ROOM = 'f2c5911c31c1dc4ff57b509c', SECRET = '4b7913c36e8c163441e5619366efd4a7e8e7731da5b88d7dccf9e425ae54e8d3', VERSION = 4;
+const ROOM = 'f2c5911c31c1dc4ff57b509c', SECRET = '4b7913c36e8c163441e5619366efd4a7e8e7731da5b88d7dccf9e425ae54e8d3', VERSION = 5;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
 
 const $ = id => document.getElementById(id);
@@ -625,7 +625,7 @@ const myName = () => cleanName($('name').value);
 
 function signal(m) { const b = Box.seal({ ...m, v: VERSION, from: myId, mid: randHex(6) }); for (const k of brokers) k.publish(b); }
 /* Räume: Der Gastgeber kündigt seinen Raum an. Das Passwort selbst wird nie gesendet, es verschlüsselt den Beitritt. */
-let rooms = new Map(), room = { name: '', key: null }, pending = null, badTries = [];
+let rooms = new Map(), room = { name: '', key: null }, pending = null, badTries = [], netMode = 'wlan', early = new Map();
 const roomName = s => String(s || '').replace(/[\u0000-\u001f<>&]/g, '').trim().slice(0, 20) || 'Raum';
 const b64 = u => btoa(String.fromCharCode(...u)), unb64 = s => { try { return Uint8Array.from(atob(String(s).slice(0, 30000)), c => c.charCodeAt(0)); } catch { return new Uint8Array(0); } };
 /* Ersatzweg: Ist keine direkte Verbindung möglich, laufen die Spieldaten verschlüsselt über die Vermittlung.
@@ -683,7 +683,8 @@ function onSignal(bytes) {
   if (m.to && m.to !== myId) return;
   const mine = link && link.host === m.from;
   if (m.t === 'who' && role === 'host') beacon();
-  else if (m.t === 'host' && (role === 'browse' || role === 'search')) { if (rooms.size < 40 || rooms.has(m.from)) rooms.set(m.from, { name: roomName(m.name), n: num(m.n, 1, 4), pw: !!m.pw, run: !!m.run, seen: performance.now() }); drawRooms(); }
+  else if (m.t === 'ice') onIce(m);
+  else if (m.t === 'host' && m.m === netMode && (role === 'browse' || role === 'search')) { if (rooms.size < 40 || rooms.has(m.from)) rooms.set(m.from, { name: roomName(m.name), n: num(m.n, 1, 4), pw: !!m.pw, run: !!m.run, seen: performance.now() }); drawRooms(); }
   else if (m.t === 'rl') onRelay(m);
   else if (m.t === 'bye' && role === 'host') { const p = peers.get(m.from); if (p && p.relay && p.relay.sid === m.sid) removePeer(m.from); }
   else if (m.t === 'gone') { if (link && link.relay && link.open && link.host === m.from) return lostHost(); rooms.delete(m.from); drawRooms(); }
@@ -694,12 +695,19 @@ function onSignal(bytes) {
   }
   else if (m.t === 'answer' && mine && link.pc.signalingState === 'have-local-offer') {
     const a = link.key ? Box.open(unb64(m.box), link.key) : m;
-    if (a && typeof a.sdp === 'string') link.pc.setRemoteDescription({ type: 'answer', sdp: a.sdp }).catch(() => fail());
+    if (a && typeof a.sdp === 'string') { const me = link; me.pc.setRemoteDescription({ type: 'answer', sdp: a.sdp }).then(() => { me.early.forEach(c => me.pc.addIceCandidate(c).catch(() => {})); me.early = []; }).catch(() => fail()); }
   }
   else if (m.t === 'full' && mine && !link.open) backToRooms('Der Raum ist voll.');
   else if (m.t === 'badpw' && mine && !link.open) backToRooms('Falsches Passwort.');
 }
-const beacon = () => signal({ t: 'host', n: players.length, name: room.name, pw: !!room.key, run: !!G });
+/* Netzadressen werden einzeln nachgereicht, sobald der Browser sie kennt */
+function onIce(m) {
+  const o = unwrap(m, role === 'host' ? room.key : link && link.key); if (!o || !o.c || typeof o.c.candidate !== 'string' || o.c.candidate.length > 400) return;
+  const c = { candidate: o.c.candidate, sdpMid: o.c.sdpMid == null ? null : String(o.c.sdpMid), sdpMLineIndex: Number.isInteger(o.c.sdpMLineIndex) ? o.c.sdpMLineIndex : null };
+  if (role === 'host') { const p = peers.get(m.from); if (p && p.pc.remoteDescription) p.pc.addIceCandidate(c).catch(() => {}); else { if (early.size > 20) early.clear(); const l = early.get(m.from) || []; if (l.length < 20) l.push(c); early.set(m.from, l); } }
+  else if (link && link.host === m.from && !link.relay) { link.other++; if (link.pc.remoteDescription) link.pc.addIceCandidate(c).catch(() => {}); else link.early.push(c); }
+}
+const beacon = () => signal({ t: 'host', m: netMode, n: players.length, name: room.name, pw: !!room.key, run: !!G });
 
 function leaveNet() {
   if (role === 'host') signal({ t: 'gone' }); if (link && link.relay) signal({ t: 'bye', to: link.host, sid: link.relay.sid });
@@ -724,14 +732,13 @@ function makeRoom(name, pw) {
 function joinRoom(id, pw) {
   const r = rooms.get(id); if (!r || link) return;
   if (r.pw && pw === undefined) { pending = id; showRooms('pw'); return; }
-  const key = r.pw ? Box.derive(pw, ROOM + id) : null; lastJoin = { host: id, key }; role = 'search'; showRooms(); connectTo(id, key);
+  const key = r.pw ? Box.derive(pw, ROOM + id) : null; lastJoin = { host: id, key }; if (netMode === 'online') return relayJoin(); role = 'search'; showRooms(); connectTo(id, key);
 }
 function backToRooms(msg) { dropLink(); role = 'browse'; showRooms(); say(msg); }
-function showRooms(part = 'list', relay = false) {
-  $('bRelay').hidden = !relay;
+function showRooms(part = 'list') {
   $('sMenu').hidden = $('sPause').hidden = $('sLobby').hidden = true; $('sRooms').hidden = false; clearHud();
   $('pList').hidden = part !== 'list'; $('fMake').hidden = part !== 'make'; $('fPw').hidden = part !== 'pw';
-  $('roomsTitle').textContent = part === 'make' ? 'Raum erstellen' : part === 'pw' ? rooms.get(pending).name : 'Räume';
+  $('roomsTitle').textContent = part === 'make' ? 'Raum erstellen' : part === 'pw' ? rooms.get(pending).name : netMode === 'online' ? 'Online-Räume' : 'WLAN-Räume';
   if (part === 'make') { $('rName').value = roomName('Raum ' + myName()); $('rPw').value = ''; } if (part === 'pw') { $('jPw').value = ''; $('jPw').focus(); } drawRooms();
 }
 let roomsKey = '';
@@ -751,23 +758,25 @@ function gathered(pc) { return new Promise(res => { if (pc.iceGatheringState ===
 const parse = d => { if (typeof d !== 'string' || d.length > 30000) return null; try { const m = JSON.parse(d); return m && typeof m === 'object' ? m : null; } catch { return null; } };
 
 async function connectTo(host, key) { // Mitspieler -> Gastgeber
-  const pc = newPc(), me = link = { pc, host, key, open: false, last: performance.now() };
+  const pc = newPc(), me = link = { pc, host, key, open: false, last: performance.now(), early: [], mine: 0, other: 0 };
+  pc.onicecandidate = e => { if (e.candidate && e.candidate.candidate && link === me) { me.mine++; signal({ t: 'ice', to: host, ...wrap({ c: e.candidate.toJSON() }, key) }); } };
   pc.onconnectionstatechange = () => { if (link === me && !me.open && pc.connectionState === 'failed') fail(); };
   say('Verbinde …');
   me.r = pc.createDataChannel('r'); me.u = pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 });
   me.r.onopen = () => { if (link !== me) return; me.open = true; me.last = performance.now(); role = 'client'; me.r.send(JSON.stringify({ k: 'join', name: myName() })); showLobby(); brokers.forEach(b => b.close()); };
   me.r.onclose = () => { if (link === me && me.open) lostHost(); };
   me.r.onmessage = me.u.onmessage = e => { if (link === me) { me.last = performance.now(); const m = parse(e.data); if (m) fromHost(m); } };
-  try { await pc.setLocalDescription(await pc.createOffer()); await gathered(pc); if (link === me) signal(key ? { t: 'offer', to: host, box: b64(Box.seal({ sdp: pc.localDescription.sdp, from: myId }, key)) } : { t: 'offer', to: host, sdp: pc.localDescription.sdp }); } catch { return fail(); }
-  later(() => { if (link === me && !me.open && pc.signalingState === 'have-local-offer') backToRooms('Der Raum antwortet nicht.'); }, 7000);
-  later(() => { if (link === me && !me.open) fail(); }, 7000);
+  try { await pc.setLocalDescription(await pc.createOffer()); if (link === me) signal(key ? { t: 'offer', to: host, box: b64(Box.seal({ sdp: pc.localDescription.sdp, from: myId }, key)) } : { t: 'offer', to: host, sdp: pc.localDescription.sdp }); } catch { return fail(); }
+  later(() => { if (link === me && !me.open && pc.signalingState === 'have-local-offer') backToRooms('Der Raum antwortet nicht.'); }, 8000);
+  later(() => { if (link === me && !me.open) fail(); }, 16000);
 }
 function dropLink() { if (link) { const l = link; link = null; try { l.pc.close(); } catch { /* egal */ } } }
-function fail() { dropLink(); role = 'browse'; showRooms('list', true); say('Keine direkte Verbindung möglich.'); }
+function fail() { const l = link; backToRooms(`Keine direkte Verbindung im WLAN, nimm Online. (${l && !l.relay ? l.mine + '/' + l.other + ', ' + l.pc.iceConnectionState : '?'})`); }
 function lostHost() { if (role === 'client') browse('Der Raum wurde geschlossen.'); }
 
 async function acceptPeer(m) { // Gastgeber nimmt an
   if (players.length >= 4 && !peers.has(m.from)) return signal({ t: 'full', to: m.from });
+  if ((netMode === 'online') !== !!(m.rl)) return;
   if (room.key) {
     const t = performance.now(); badTries = badTries.filter(x => t - x[0] < 60000);
     const o = badTries.length < 60 && badTries.filter(x => x[1] === m.from).length < 6 ? Box.open(unb64(m.box), room.key) : null; // je Minute höchstens 6 Fehlversuche pro Person, 60 insgesamt
@@ -783,8 +792,12 @@ async function acceptPeer(m) { // Gastgeber nimmt an
     c.onmessage = ev => { p.last = performance.now(); const x = parse(ev.data); if (x) fromPeer(p, x); };
     if (c.label === 'r') c.onclose = () => { if (peers.get(p.id) === p) removePeer(p.id); };
   };
-  try { await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await gathered(pc); const a = { sdp: pc.localDescription.sdp }; signal(room.key ? { t: 'answer', to: m.from, box: b64(Box.seal(a, room.key)) } : { t: 'answer', to: m.from, ...a }); } catch { removePeer(m.from); }
-  later(() => { if (peers.get(p.id) === p && (!p.r || p.r.readyState !== 'open')) removePeer(p.id); }, 16000);
+  const key = room.key; pc.onicecandidate = e => { if (e.candidate && e.candidate.candidate && peers.get(p.id) === p) signal({ t: 'ice', to: m.from, ...wrap({ c: e.candidate.toJSON() }, key) }); };
+  try {
+    await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp }); (early.get(m.from) || []).forEach(c => pc.addIceCandidate(c).catch(() => {})); early.delete(m.from);
+    await pc.setLocalDescription(await pc.createAnswer()); const a = { sdp: pc.localDescription.sdp }; signal(key ? { t: 'answer', to: m.from, box: b64(Box.seal(a, key)) } : { t: 'answer', to: m.from, ...a });
+  } catch { removePeer(m.from); }
+  later(() => { if (peers.get(p.id) === p && (!p.r || p.r.readyState !== 'open')) removePeer(p.id); }, 22000);
 }
 function removePeer(id) {
   const p = peers.get(id); if (!p) return;
@@ -1183,10 +1196,10 @@ function drawLobby() {
 function togglePause() { if (!$('sPause').hidden) { $('sPause').hidden = true; return; } if (!playing()) return; $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; $('sPause').hidden = false; keys.clear(); charging = false; }
 const SEL = [['oHum', 'humans'], ['oBots', 'bots'], ['oLvl', 'lvl'], ['oSize', 'size'], ['oTime', 'time'], ['oMap', 'map']];
 for (const [id, k] of SEL) $(id).onchange = () => { set[k] = +$(id).value; if (role === 'host') sendLobby(); else drawLobby(); };
-$('bNet').onclick = () => { audio(); store.set('name', myName()); goFull(); browse(); };
+for (const [id, m] of [['bWlan', 'wlan'], ['bOnline', 'online']]) $(id).onclick = () => { audio(); store.set('name', myName()); goFull(); netMode = m; browse(); };
 $('bLocal').onclick = () => { audio(); goFull(); store.set('name', myName()); leaveNet(); role = 'local'; showLobby(); };
 $('bStart').onclick = () => { audio(); if (!$('bStart').disabled) newMatch(); };
-$('bLeave').onclick = () => { if (role === 'local') showMenu(); else browse(); }; $('bRoomsBack').onclick = showMenu; $('bRelay').onclick = relayJoin; $('bMake').onclick = () => { say(''); showRooms('make'); }; $('bMakeNo').onclick = $('bPwNo').onclick = () => showRooms();
+$('bLeave').onclick = () => { if (role === 'local') showMenu(); else browse(); }; $('bRoomsBack').onclick = showMenu; $('bMake').onclick = () => { say(''); showRooms('make'); }; $('bMakeNo').onclick = $('bPwNo').onclick = () => showRooms();
 $('fMake').onsubmit = e => { e.preventDefault(); if (role === 'browse') makeRoom($('rName').value, $('rPw').value); $('rPw').value = ''; };
 $('fPw').onsubmit = e => { e.preventDefault(); const pw = $('jPw').value; $('jPw').value = ''; if (role === 'browse' && pw) { if (rooms.has(pending)) joinRoom(pending, pw); else backToRooms('Der Raum ist zu.'); } }; $('bQuit').onclick = showMenu; $('bResume').onclick = togglePause;
 $('bSound').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; };
