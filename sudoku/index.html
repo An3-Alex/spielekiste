@@ -13,7 +13,7 @@
   :root {
     --bg: #1d1628; --panel: #2a2138; --cell: #251d33; --line: #4b3f60; --strong: #a796c2;
     --fg: #f3ebdc; --muted: #b9abc8; --accent: #f0b44c; --on-accent: #2a1d05; --mine: #f0b44c;
-    --peer: #312742; --same: #57476f; --bad: #ff8577; --bad-bg: #552a35; --good: #6fd0a8;
+    --note: #e6dcf0; --peer: #312742; --same: #57476f; --bad: #ff8577; --bad-bg: #552a35; --good: #6fd0a8;
     --m1: #7d3b48; --m2: #7a5a1f; --m3: #2f6448; --m4: #2b5a80; --m5: #5c4295; --m6: #5b5b66;
     --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; --display: Georgia, "Times New Roman", serif;
     color-scheme: dark;
@@ -25,7 +25,9 @@
     --m1: #f6c3c9; --m2: #f7dfa2; --m3: #bfe5cd; --m4: #bcdcf5; --m5: #d6c6f5; --m6: #d8d6dd;
     color-scheme: light;
   } }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --note: #3a2f4d; } }
   :root[data-theme="light"] {
+    --note: #3a2f4d;
     --bg: #e9e4f1; --panel: #ffffff; --cell: #ffffff; --line: #c9bfd8; --strong: #594873;
     --fg: #241b33; --muted: #665a78; --accent: #8a4f00; --on-accent: #ffffff; --mine: #2f45b5;
     --peer: #f1edf7; --same: #d3c6ea; --bad: #b3202a; --bad-bg: #fbdcdc; --good: #17724f;
@@ -67,9 +69,12 @@
   .c.m4 { background: var(--m4); } .c.m5 { background: var(--m5); } .c.m6 { background: var(--m6); }
   .c.sel::after, .c.hc::after, .c.ht::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--accent); pointer-events: none; }
   .c.hc::after { border: 2px dashed var(--good); } .c.ht::after { border: 3px solid var(--good); }
-  .n { position: absolute; inset: 3%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; font-size: 2.85cqw; color: var(--muted); }
-  .n .on { color: var(--fg); font-weight: 800; }
-  .n .cut { color: var(--bad); text-decoration: line-through; }
+  .n { position: absolute; inset: 2%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; font-size: 3.35cqw; font-weight: 600; color: var(--note); }
+  .n span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 22%; line-height: 1; }
+  .n .on { background: var(--accent); color: var(--on-accent); font-weight: 800; }
+  .n .cut { background: var(--bad); color: var(--cell); font-weight: 800; text-decoration: line-through; }
+  .c.hx::before { content: ""; position: absolute; inset: 12%; pointer-events: none; opacity: .75; background: linear-gradient(to top right, transparent 46%, var(--bad) 46% 54%, transparent 54%), linear-gradient(to bottom right, transparent 46%, var(--bad) 46% 54%, transparent 54%); }
+  .c.hb::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--bad); pointer-events: none; }
   .board.paused .c > * { visibility: hidden; }
   .cover { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); font-size: 17px; text-align: center; padding: 16px; }
 
@@ -205,18 +210,18 @@ function engine() {
     rec(0, []); return out;
   }
   // Nächster logischer Schritt: { level, name, text, cause, place } oder { ..., elim }
-  function nextStep(v, c) {
+  function* steps(v, c) {
     const has = (i, d) => c[i] >> d - 1 & 1, mk = (cells, m) => cells.flatMap(i => digits(c[i] & m).map(d => [i, d]));
     for (let u = 18, k = 0; k < 27; k++, u = (u + 1) % 27) for (let d = 1; d <= 9; d++) {
       const w = units[u].filter(i => has(i, d));
-      if (w.length === 1 && pop(c[w[0]]) > 1) return { level: 1, name: 'Einziger Platz', cause: units[u], place: [w[0], d], text: `In ${unitName(u)} passt die ${d} nur noch in ein Feld.` };
+      if (w.length === 1 && pop(c[w[0]]) > 1) yield { level: 1, name: 'Einziger Platz', cause: units[u], unit: u, place: [w[0], d], text: `In ${unitName(u)} passt die ${d} nur noch in ein Feld.` };
     }
-    for (let i = 0; i < 81; i++) if (pop(c[i]) === 1) { const d = digits(c[i])[0]; return { level: 1, name: 'Einziger Kandidat', cause: [i], place: [i, d], text: 'In diesem Feld bleibt nur noch ein Kandidat.' }; }
+    for (let i = 0; i < 81; i++) if (pop(c[i]) === 1) { const d = digits(c[i])[0]; yield { level: 1, name: 'Einziger Kandidat', cause: [i], place: [i, d], text: 'In diesem Feld bleibt nur noch ein Kandidat.' }; }
     for (let u = 18; u < 27; u++) for (let d = 1; d <= 9; d++) { // Block wirkt auf Linie
       const w = units[u].filter(i => has(i, d)); if (w.length < 2) continue;
       for (const l of [Math.floor(w[0] / 9), 9 + w[0] % 9]) if (w.every(i => units[l].includes(i))) {
         const e = mk(units[l].filter(i => !w.includes(i)), 1 << d - 1);
-        if (e.length) return { level: 2, name: 'Block und Linie', cause: w, elim: e, text: `In ${unitName(u)} liegt die ${d} sicher in ${unitName(l)}. Im Rest von ${unitName(l)} fällt sie weg.` };
+        if (e.length) yield { level: 2, name: 'Block und Linie', cause: w, elim: e, text: `In ${unitName(u)} liegt die ${d} sicher in ${unitName(l)}. Im Rest von ${unitName(l)} fällt sie weg.` };
       }
     }
     for (let u = 0; u < 18; u++) for (let d = 1; d <= 9; d++) { // Linie wirkt auf Block
@@ -224,47 +229,47 @@ function engine() {
       const x = 18 + boxOf(w[0]);
       if (w.every(i => 18 + boxOf(i) === x)) {
         const e = mk(units[x].filter(i => !w.includes(i)), 1 << d - 1);
-        if (e.length) return { level: 2, name: 'Linie und Block', cause: w, elim: e, text: `In ${unitName(u)} liegt die ${d} sicher in ${unitName(x)}. Im Rest von ${unitName(x)} fällt sie weg.` };
+        if (e.length) yield { level: 2, name: 'Linie und Block', cause: w, elim: e, text: `In ${unitName(u)} liegt die ${d} sicher in ${unitName(x)}. Im Rest von ${unitName(x)} fällt sie weg.` };
       }
     }
     for (const n of [2, 3]) {
       for (let u = 0; u < 27; u++) for (const s of combos(units[u].filter(i => c[i] && pop(c[i]) <= n), n)) {
         const m = s.reduce((a, i) => a | c[i], 0); if (pop(m) !== n) continue;
         const e = mk(units[u].filter(i => !s.includes(i)), m);
-        if (e.length) return { level: n === 2 ? 2 : 3, name: n === 2 ? 'Paar' : 'Drilling', cause: s, elim: e, text: `In ${unitName(u)} teilen sich ${n === 2 ? 'zwei' : 'drei'} Felder die ${digits(m).join(', ')}. Überall sonst dort fallen diese Ziffern weg.` };
+        if (e.length) yield { level: n === 2 ? 2 : 3, name: n === 2 ? 'Paar' : 'Drilling', cause: s, elim: e, text: `In ${unitName(u)} teilen sich ${n === 2 ? 'zwei' : 'drei'} Felder die ${digits(m).join(', ')}. Überall sonst dort fallen diese Ziffern weg.` };
       }
       for (let u = 0; u < 27; u++) {
         const ds = []; for (let d = 1; d <= 9; d++) { const k = units[u].filter(i => has(i, d)).length; if (k > 1 && k <= n) ds.push(d); }
         for (const s of combos(ds, n)) {
           const w = units[u].filter(i => s.some(d => has(i, d))); if (w.length !== n) continue;
           const m = s.reduce((a, d) => a | 1 << d - 1, 0), e = mk(w, 511 & ~m);
-          if (e.length) return { level: n === 2 ? 2 : 3, name: n === 2 ? 'Verstecktes Paar' : 'Versteckter Drilling', cause: w, elim: e, text: `In ${unitName(u)} passen ${s.join(', ')} nur in diese ${n === 2 ? 'zwei' : 'drei'} Felder. Andere Kandidaten fallen dort weg.` };
+          if (e.length) yield { level: n === 2 ? 2 : 3, name: n === 2 ? 'Verstecktes Paar' : 'Versteckter Drilling', cause: w, elim: e, text: `In ${unitName(u)} passen ${s.join(', ')} nur in diese ${n === 2 ? 'zwei' : 'drei'} Felder. Andere Kandidaten fallen dort weg.` };
         }
       }
     }
-    const fish = n => {
+    const fish = function* (n) {
       for (let d = 1; d <= 9; d++) for (const [from, to] of [[0, 9], [9, 0]]) {
         const pos = i => to === 9 ? i % 9 : Math.floor(i / 9);
         const lines = []; for (let k = 0; k < 9; k++) { const w = units[from + k].filter(i => has(i, d)); if (w.length > 1 && w.length <= n) lines.push(w); }
         for (const s of combos(lines.map((_, k) => k), n)) {
           const w = s.flatMap(k => lines[k]), cover = [...new Set(w.map(pos))]; if (cover.length !== n) continue;
           const e = mk(cover.flatMap(k => units[to + k]).filter(i => !w.includes(i)), 1 << d - 1);
-          if (e.length) return { level: 3, name: n === 2 ? 'X-Wing' : 'Schwertfisch', cause: w, elim: e, text: `Die ${d} steht in ${n} ${from ? 'Spalten' : 'Zeilen'} nur in denselben ${n} ${from ? 'Zeilen' : 'Spalten'}. In diesen fällt sie sonst weg.` };
+          if (e.length) yield { level: 3, name: n === 2 ? 'X-Wing' : 'Schwertfisch', cause: w, elim: e, text: `Die ${d} steht in ${n} ${from ? 'Spalten' : 'Zeilen'} nur in denselben ${n} ${from ? 'Zeilen' : 'Spalten'}. In diesen fällt sie sonst weg.` };
         }
       }
-      return null;
     };
-    const xw = fish(2); if (xw) return xw;
+    yield* fish(2);
     for (let p = 0; p < 81; p++) if (pop(c[p]) === 2) {
       const two = peers[p].filter(i => pop(c[i]) === 2 && pop(c[i] & c[p]) === 1);
       for (const [a, b] of combos(two, 2)) {
         const z = c[a] & ~c[p]; if (z !== (c[b] & ~c[p]) || (c[a] & c[p]) === (c[b] & c[p])) continue;
         const e = mk(peers[a].filter(i => peers[b].includes(i) && i !== p), z);
-        if (e.length) return { level: 3, name: 'XY-Wing', cause: [p, a, b], elim: e, text: `Eins der beiden Außenfelder ist sicher die ${digits(z)[0]}. Felder, die beide sehen, können sie nicht haben.` };
+        if (e.length) yield { level: 3, name: 'XY-Wing', cause: [p, a, b], elim: e, text: `Eins der beiden Außenfelder ist sicher die ${digits(z)[0]}. Felder, die beide sehen, können sie nicht haben.` };
       }
     }
-    return fish(3);
+    yield* fish(3);
   }
+  const nextStep = (v, c) => { const r = steps(v, c).next(); return r.done ? null : r.value; };
   function place(v, c, i, d) { v[i] = d; c[i] = 0; for (const p of peers[i]) c[p] &= ~(1 << d - 1); }
   function grade(p) { // 1 = nur Einzelne, 2 = Paare/Linien, 3 = schwere Techniken, 4 = mehr nötig
     const v = p.slice(), c = candidates(v); let top = 1;
@@ -293,7 +298,7 @@ function engine() {
     } while (Date.now() < end);
     return null;
   }
-  return { generate, grade, search, candidates, nextStep, place, peers, digits, units, unitName, boxOf };
+  return { generate, grade, search, candidates, steps, nextStep, place, peers, digits, units, unitName, boxOf };
 }
 const E = engine(), bit = d => 1 << d - 1, $ = id => document.getElementById(id);
 const LEVELS = [['Leicht', 'Viele Vorgaben, zum Entspannen'], ['Mittel', 'Wenige Vorgaben, jeder Schritt direkt zu sehen'], ['Schwer', 'Notizen nötig: Paare und Linien'], ['Experte', 'Drillinge, X-Wing und Co.'], ['Extrem', 'Übliche Techniken allein reichen nicht']];
@@ -362,6 +367,7 @@ function put(i, d) {
     const other = E.peers[p].find(q => G.val[q] === old);
     if (other === undefined) G.notes[p] |= bit(old); else if (open(other)) (G.cut[other] = G.cut[other] || []).push(p);
   }
+  if (d) { G.last = i; G.lastD = d; } // Tipps bleiben in der Nähe des letzten Eintrags
   if (d) G.timing = true; // die Zeit läuft ab der ersten eingetragenen Zahl
   if (d && !lit) lit = d;
   if (!d) return; // eigene Notizen des Feldes bleiben unter der Ziffer erhalten
@@ -394,6 +400,7 @@ function check() {
 
 /* ---------- Tipp ---------- */
 const IDEAS = {
+  'Letztes Feld': 'In einer Zeile, Spalte oder einem Block ist nur noch ein Feld frei.',
   'Einziger Platz': 'Welche Ziffer passt in einer Zeile, Spalte oder einem Block nur noch in ein Feld?',
   'Einziger Kandidat': 'Welches Feld lässt nur noch eine Ziffer zu?',
   'Block und Linie': 'Liegen alle Kandidaten einer Ziffer in einem Block auf derselben Linie?',
@@ -408,17 +415,57 @@ const IDEAS = {
   'Ausprobieren': 'Die üblichen Techniken reichen nicht. Probier ein Feld mit wenigen Kandidaten aus.'
 };
 let plan = null; // aktueller Tipp: { key, stage, step, cand } bleibt gleich, bis sich das Gitter ändert
+const rowOf = i => Math.floor(i / 9), list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1], spot = i => `Zeile ${rowOf(i) + 1}, Spalte ${i % 9 + 1}`;
 function findStep() {
   const wrong = G.val.map((d, i) => d && d !== G.sol[i] ? i : -1).filter(i => i >= 0);
   if (wrong.length) return { wrong };
   const c = E.candidates(G.val).map((m, i) => G.notes[i] & bit(G.sol[i]) && !G.val[i] ? m & G.notes[i] : m); // eigene Notizen zählen, wenn sie stimmen
-  let s = E.nextStep(G.val, c);
-  if (!s) { const i = G.val.map((d, k) => d ? [99, k] : [E.digits(c[k]).length, k]).sort((a, b) => a[0] - b[0])[0][1]; s = { name: 'Ausprobieren', cause: [], place: [i, G.sol[i]], text: `In diesem Feld steht die ${G.sol[i]}.` }; }
+  const all = []; for (const s of E.steps(G.val, c)) { all.push(s); if (all.length > 160 || s.level > 1 && all.some(x => x.level === 1)) break; }
+  const free = u => E.units[u].filter(i => !G.val[i]).length, near = i => G.last === undefined || G.last === null ? 0 : E.peers[G.last].includes(i) ? 2.5 : 0;
+  const low = Math.min(...all.map(s => s.level)), pool = all.filter(s => s.level === low);
+  let s = null, best = 1e9;
+  for (const x of pool) { // das Naheliegendste zuerst: wenig freie Felder, Block vor Linie, nahe am letzten Eintrag, gleiche Ziffer
+    let w;
+    if (x.place) {
+      const [i, d] = x.place, own = [18 + E.boxOf(i), rowOf(i), 9 + i % 9], full = own.find(u => free(u) === 1);
+      if (full !== undefined) { x.name = 'Letztes Feld'; x.unit = full; x.cause = E.units[full]; w = -20; }
+      else if (x.unit !== undefined) w = free(x.unit) + (x.unit > 17 ? 0 : 3) + proof(x, c).loose * 6; else w = 9 + free(18 + E.boxOf(i)) * .3 + proof(x, c).loose * 6;
+      w -= near(i) + (d === lit ? 2 : 0) + (d === G.lastD ? 1 : 0);
+    } else { const a = c.slice(); for (const [i, d] of x.elim) a[i] &= ~bit(d); const f = E.nextStep(G.val, a); x.then = f && f.level === 1 ? f : null; w = (x.then ? 0 : 20) + x.cause.length - near(x.elim[0][0]) - Math.min(3, x.elim.length) * .5; }
+    if (w < best) { best = w; s = x; }
+  }
+  if (!s) { const i = G.val.map((d, k) => d ? [99, k] : [E.digits(c[k]).length, k]).sort((a, b) => a[0] - b[0])[0][1]; s = { name: 'Ausprobieren', cause: [], place: [i, G.sol[i]], text: 'Die anderen Kandidaten dieses Felds führen in einen Widerspruch.' }; }
   s.target = s.place ? [s.place[0]] : [...new Set(s.elim.map(e => e[0]))];
   const cells = s.cause.length ? s.cause : s.target, order = [...E.units.keys()].sort((a, b) => (b > 17) - (a > 17)); // Bereich: gemeinsamer Block, sonst Linie, sonst mehrere Blöcke
-  const u = order.find(k => cells.every(i => E.units[k].includes(i)));
-  if (u !== undefined) { s.area = E.units[u]; s.where = E.unitName(u); } else { const b = [...new Set(cells.map(E.boxOf))].sort((x, y) => x - y); s.area = b.flatMap(k => E.units[18 + k]); s.where = 'die Blöcke ' + b.map(k => k + 1).join(', '); }
+  const u = s.unit !== undefined ? s.unit : order.find(k => cells.every(i => E.units[k].includes(i)));
+  if (u !== undefined) { s.area = E.units[u]; s.where = E.unitName(u); s.free = free(u); } else { const b = [...new Set(cells.map(E.boxOf))].sort((x, y) => x - y); s.area = b.flatMap(k => E.units[18 + k]); s.where = 'die Blöcke ' + list(b.map(k => k + 1)); }
   return { step: s, cand: c };
+}
+/* Begründung: welche Felder sind gesperrt und wodurch? */
+function proof(s, c) {
+  const [i, d] = s.place;
+  if (s.unit !== undefined && s.name !== 'Letztes Feld') {
+    const others = E.units[s.unit].filter(k => k !== i && !G.val[k]), left = new Set(others), block = [], why = [];
+    const seenBy = j => [...left].filter(k => E.peers[j].includes(k)), src = [...Array(81).keys()].filter(j => G.val[j] === d && others.some(k => E.peers[j].includes(k)));
+    while (left.size) { const j = src.filter(q => !block.includes(q)).sort((a, b) => seenBy(b).length - seenBy(a).length)[0]; if (j === undefined || !seenBy(j).length) break; const hit = seenBy(j); block.push(j); hit.forEach(k => left.delete(k)); why.push(hit.every(k => rowOf(k) === rowOf(j)) ? 'Zeile ' + (rowOf(j) + 1) : hit.every(k => k % 9 === j % 9) ? 'Spalte ' + (j % 9 + 1) : hit.every(k => E.boxOf(k) === E.boxOf(j)) ? 'Block ' + (E.boxOf(j) + 1) : spot(j)); }
+    return { others, block, why: [...new Set(why)], loose: left.size };
+  }
+  const block = []; let loose = 0; for (let q = 1; q <= 9; q++) if (q !== d) { const j = E.peers[i].find(k => G.val[k] === q); if (j === undefined) loose++; else block.push(j); }
+  return { others: [], block, why: [], loose };
+}
+/* Stufe 3 ohne Zahl, Stufe 4 mit voller Begründung */
+function reason(s, c) {
+  if (s.name === 'Ausprobieren') return { three: 'In diesem Feld gibt es am wenigsten Möglichkeiten.', four: s.text };
+  if (!s.place) {
+    const three = { 'Block und Linie': 'Die gestrichelten Felder haben einen Kandidaten gemeinsam, der im Block nur dort vorkommt. Was heißt das für den Rest der Linie?', 'Linie und Block': 'Die gestrichelten Felder haben einen Kandidaten gemeinsam, der in der Linie nur dort vorkommt. Was heißt das für den Rest des Blocks?', 'Paar': 'Die gestrichelten Felder haben zusammen nur zwei Kandidaten. Beide sind damit dort vergeben.', 'Drilling': 'Die gestrichelten Felder haben zusammen nur drei Kandidaten. Alle drei sind damit dort vergeben.', 'Verstecktes Paar': 'Zwei Ziffern passen nur in die gestrichelten Felder. Für andere ist dort kein Platz.', 'Versteckter Drilling': 'Drei Ziffern passen nur in die gestrichelten Felder. Für andere ist dort kein Platz.', 'XY-Wing': 'Egal welcher Kandidat im Drehfeld stimmt: Eins der beiden anderen gestrichelten Felder bekommt denselben Kandidaten.' }[s.name] || 'Die gestrichelten Felder bilden ein Muster, das einen Kandidaten in den Linien festlegt.';
+    return { three, four: s.text + (s.then ? ` Danach ist das Feld in ${spot(s.then.place[0])} eindeutig.` : '') };
+  }
+  const [i, d] = s.place, p = proof(s, c);
+  if (s.name === 'Letztes Feld') return { three: `In ${E.unitName(s.unit)} ist nur dieses Feld frei. Welche Ziffer fehlt dort?`, four: `In ${E.unitName(s.unit)} fehlt nur noch eine Ziffer.`, cross: [], block: [] };
+  if (s.unit !== undefined) return { three: `In ${E.unitName(s.unit)} gibt es eine Ziffer, die in keins der durchgestrichenen Felder darf. Schau, was sie sperrt.`, four: `Die ${d} fehlt in ${E.unitName(s.unit)}. ` + (p.why.length ? `Die anderen freien Felder sind durch die ${d} in ${list(p.why)} gesperrt${p.loose ? ' oder durch deine Notizen ausgeschlossen' : ''}.` : 'Die anderen freien Felder sind durch Notizen ausgeschlossen.'), cross: p.others, block: p.block };
+  const R = new Set(E.units[rowOf(i)].map(k => G.val[k]).filter(Boolean)), C = [...new Set(E.units[9 + i % 9].map(k => G.val[k]).filter(q => q && !R.has(q)))], B = [...new Set(E.units[18 + E.boxOf(i)].map(k => G.val[k]).filter(q => q && !R.has(q) && !C.includes(q)))];
+  const parts = [R.size ? `Zeile ${rowOf(i) + 1} hat ${list([...R].sort())}` : '', C.length ? `Spalte ${i % 9 + 1} dazu ${list(C.sort())}` : '', B.length ? `Block ${E.boxOf(i) + 1} dazu ${list(B.sort())}` : ''].filter(Boolean);
+  return { three: 'Zähl die verschiedenen Ziffern in Zeile, Spalte und Block dieses Felds. Nur eine fehlt.', four: parts.join(', ') + (p.loose ? ', der Rest ist durch deine Notizen ausgeschlossen.' : '.'), cross: [], block: p.block };
 }
 function hint() {
   if (G.done || paused || !G.val.includes(0) && G.val.every((d, i) => d === G.sol[i])) return;
@@ -431,10 +478,13 @@ function hint() {
   }
   const s = plan.step, stage = plan.stage = Math.min(4, plan.stage + 1);
   if (stage === 1) { tip = null; say(`${s.name}: ${IDEAS[s.name]}`, 'Mehr', hint); }
-  else if (stage === 2) { tip = { cause: s.area, target: [] }; say(`Schau dir ${s.where} genauer an.`, 'Mehr', hint); }
-  else if (stage === 3) { tip = { cause: s.elim ? s.cause : [], target: s.target }; say(s.place ? 'Dieses Feld lässt sich bestimmen.' : 'In den markierten Feldern fallen Kandidaten weg.', 'Mehr', hint); }
-  else if (s.place) { const [i, d] = s.place; sel = [i]; tip = { cause: s.cause, target: [i] }; say(`${s.text} Es ist die ${d}.`, 'Eintragen', () => change(() => put(i, d))); }
-  else { tip = { cause: s.cause, target: s.target, cut: s.elim, show: plan.cand }; const c = plan.cand; say(s.text, 'Notizen anpassen', () => change(() => s.target.forEach(i => { G.notes[i] = s.elim.reduce((m, [k, d]) => k === i ? m & ~bit(d) : m, c[i]); }))); }
+  else if (stage === 2) { tip = { cause: s.area, target: [] }; say(`Schau dir ${s.where} genauer an.${s.free > 1 && s.place ? ` Dort sind noch ${s.free} Felder frei.` : ''}`, 'Mehr', hint); }
+  else {
+    const r = reason(s, plan.cand);
+    if (stage === 3) { tip = { cause: s.elim ? s.cause : [], target: s.target, cross: r.cross || [] }; say(r.three, 'Mehr', hint); }
+    else if (s.place) { const [i, d] = s.place; sel = [i]; lit = d; tip = { cause: [], target: [i], cross: r.cross || [], block: r.block || [] }; say(`${r.four} Es ist die ${d}.`, 'Eintragen', () => change(() => put(i, d))); }
+    else { tip = { cause: s.cause, target: s.target, cut: s.elim, show: plan.cand }; const c = plan.cand; say(r.four, 'Notizen anpassen', () => change(() => s.target.forEach(i => { G.notes[i] = s.elim.reduce((m, [k, d]) => k === i ? m & ~bit(d) : m, c[i]); }))); }
+  }
   save(); render();
 }
 
@@ -460,6 +510,8 @@ function render() {
       if (G.color[i]) cls += ' m' + G.color[i];
       if (d && !G.puzzle[i] && (dup || flagged.has(i) || opt.errors && d !== G.sol[i])) cls += ' err';
       if (selSet.has(i)) cls += ' sel';
+      if (tip && tip.cross && tip.cross.includes(i)) cls += ' hx';
+      if (tip && tip.block && tip.block.includes(i)) cls += ' hb';
       if (tip && tip.cause.includes(i)) cls += ' hc';
       if (tip && tip.target.includes(i)) cls += ' ht';
     }
@@ -469,7 +521,7 @@ function render() {
     else {
       const cut = tip && tip.cut ? tip.cut.filter(e => e[0] === i).map(e => e[1]) : [];
       const m = tip && tip.show && (cut.length || tip.cause.includes(i)) ? tip.show[i] : G.notes[i];
-      if (m) { html = '<div class="n">'; for (let k = 1; k <= 9; k++) html += `<span class="${cut.includes(k) ? 'cut' : k === hi ? 'on' : ''}">${m & bit(k) ? k : ''}</span>`; html += '</div>'; }
+      if (m) { html = '<div class="n">'; for (let k = 1; k <= 9; k++) html += `<span class="${!(m & bit(k)) ? '' : cut.includes(k) ? 'cut' : k === hi ? 'on' : ''}">${m & bit(k) ? k : ''}</span>`; html += '</div>'; }
     }
     if (keys[i] !== html) { keys[i] = html; cells[i].innerHTML = html; }
     const label = `Zeile ${Math.floor(i / 9) + 1}, Spalte ${i % 9 + 1}, ${paused ? 'verdeckt' : d || (G.notes[i] ? 'Notizen ' + E.digits(G.notes[i]).join(' ') : 'leer')}`;
