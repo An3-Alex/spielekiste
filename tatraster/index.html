@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<title>Tatraster</title>
+<style>
+  :root { --bg: #16202a; --panel: #22303d; --card: #2a3a49; --line: #46596b; --wall: #d8c9a3; --fg: #f1ece0; --muted: #a9b7c4; --accent: #e5b04a; --on: #2a1d05; --bad: #ff7d6e; --good: #6fd0a0; --floor: 24%; --ink: #f1ece0; --dim: rgba(0, 0, 0, .46); --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; --serif: Georgia, "Times New Roman", serif; color-scheme: dark; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #e8e4d8; --panel: #f6f3ea; --card: #ffffff; --line: #c9c1ac; --wall: #3b3226; --fg: #262019; --muted: #6a6152; --accent: #a5371f; --on: #fff; --bad: #b3202a; --good: #17724f; --floor: 70%; --ink: #2a241c; --dim: rgba(70, 60, 45, .42); color-scheme: light; } }
+  :root[data-theme="light"] { --bg: #e8e4d8; --panel: #f6f3ea; --card: #ffffff; --line: #c9c1ac; --wall: #3b3226; --fg: #262019; --muted: #6a6152; --accent: #a5371f; --on: #fff; --bad: #b3202a; --good: #17724f; --floor: 70%; --ink: #2a241c; --dim: rgba(70, 60, 45, .42); color-scheme: light; }
+  *, *::before, *::after { box-sizing: border-box; } [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.35 var(--font); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; padding: calc(8px + env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+  .app { height: 100%; display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 8px; min-height: 44px; } .info { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } .info b { display: block; font: 700 18px/1.15 var(--serif); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; min-height: 42px; cursor: pointer; touch-action: manipulation; } button:disabled { opacity: .4; cursor: default; } button:focus-visible, .p:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
+  svg.i { width: 21px; height: 21px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .gridwrap { flex: none; align-self: center; width: min(100%, 56dvh); }
+  #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; border: 4px solid var(--wall); border-radius: 6px; overflow: hidden; cursor: pointer; container-type: inline-size; touch-action: manipulation; }
+  .c { position: relative; min-width: 0; min-height: 0; border: 0 solid var(--wall); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 22%, transparent); }
+  .c > svg { position: absolute; inset: 9%; width: 82%; height: 82%; } .c .rn { position: absolute; left: 2px; top: 1px; font-size: clamp(8px, calc(9cqw / var(--n) * 1.15), 12px); font-weight: 650; color: var(--ink); opacity: .85; white-space: nowrap; z-index: 2; pointer-events: none; text-shadow: 0 0 3px var(--bg); }
+  .c.w-t::after, .c.w-l::after, .c.w-b::after, .c.w-r::after { content: ""; position: absolute; background: #7fd0f0; border-radius: 3px; z-index: 1; } .c.w-t::after { top: 0; left: 22%; right: 22%; height: 4px; } .c.w-b::after { bottom: 0; left: 22%; right: 22%; height: 4px; } .c.w-l::after { left: 0; top: 22%; bottom: 22%; width: 4px; } .c.w-r::after { right: 0; top: 22%; bottom: 22%; width: 4px; }
+  .c.dim > .d { position: absolute; inset: 0; background: var(--dim); } .c .x { position: absolute; inset: 24%; z-index: 2; background: linear-gradient(45deg, transparent 43%, var(--bad) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--bad) 43% 57%, transparent 57%); }
+  .c.hl { outline: 3px dashed var(--good); outline-offset: -3px; z-index: 3; } .c.ht { outline: 4px solid var(--good); outline-offset: -4px; z-index: 3; } .c.bad .tok { box-shadow: 0 0 0 3px var(--bad); }
+  .tok { display: grid; place-items: center; border-radius: 50%; color: #fff; font: 800 15px/1 var(--serif); background: var(--pc); border: 2px solid #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); } .c .tok { position: absolute; inset: 12%; z-index: 3; font-size: calc(46cqw / var(--n)); box-shadow: 0 2px 5px rgba(0, 0, 0, .5); } .c .tok.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }
+  .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; } .tools button { padding: 5px 0 4px; min-height: 50px; font-size: 11px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center; gap: 3px; } .tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
+  #msg { min-height: 0; font-size: 14px; color: var(--fg); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; text-align: center; } #msg:empty { display: none; } #msg button { min-height: 34px; padding: 3px 12px; }
+  #people { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 4px; }
+  .p { display: flex; gap: 10px; align-items: center; background: var(--card); border: 2px solid transparent; border-radius: 10px; padding: 6px 10px; cursor: pointer; text-align: left; } .p .tok { flex: none; width: 36px; height: 36px; } .p.sel { border-color: var(--accent); } .p.set .tok { opacity: .45; } .p div { min-width: 0; } .p b { font-weight: 650; } .p p { margin: 0; color: var(--fg); font-size: 14px; } .p.done p { opacity: .45; text-decoration: line-through; }
+  @media (min-width: 760px), (min-width: 600px) and (max-height: 520px) { .app { max-width: 1080px; display: grid; grid-template-columns: auto minmax(280px, 400px); grid-template-rows: auto auto auto 1fr; gap: 8px 22px; justify-content: center; } .gridwrap { grid-row: 1 / 5; align-self: start; width: min(100dvh - 24px, 100vw - 400px, 640px); } header, .tools, #msg, #people { grid-column: 2; } }
+  dialog { background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: min(430px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); overflow: auto; } dialog::backdrop { background: rgba(6, 10, 14, .62); } #dWin::backdrop { background: rgba(6, 10, 14, .35); } dialog h2 { margin: 0 0 10px; font: 700 23px/1.2 var(--serif); } dialog p { margin: 0 0 10px; color: var(--muted); font-size: 14.5px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; } .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; } .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
+  label { display: flex; gap: 10px; align-items: center; padding: 8px 0; min-height: 42px; border-bottom: 1px solid var(--line); cursor: pointer; } label input { width: 21px; height: 21px; accent-color: var(--accent); flex: none; margin: 0; }
+  .acc { display: flex; gap: 12px; align-items: center; text-align: left; } .acc .tok { width: 34px; height: 34px; } table { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; } th, td { text-align: right; padding: 7px 0 7px 8px; border-bottom: 1px solid var(--line); font-weight: 400; } th { color: var(--muted); } th:first-child, td:first-child { text-align: left; padding-left: 0; }
+</style>
+<style>
+  .hubhome { position: fixed; z-index: 6; top: calc(8px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: rgba(24, 18, 30, .6); border: 1px solid rgba(255, 255, 255, .35); color: #fff; touch-action: manipulation; }
+  .hubhome svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; } .hubhome:hover { background: rgba(24, 18, 30, .85); } .hubhome:focus-visible { outline: 3px solid #f2b134; outline-offset: 2px; }
+  header { padding-left: 54px; } @media (min-width: 760px), (min-width: 600px) and (max-height: 520px) { header { padding-left: 0; } body { padding-left: 74px !important; } .gridwrap { width: min(100dvh - 24px, 100vw - 470px, 640px) !important; } }
+</style>
+</head>
+<body>
+<a class="hubhome" href="../" aria-label="Spielekiste" title="Spielekiste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></a>
+<div class="app">
+  <header>
+    <div class="info"><b id="title"></b><span id="sub"></span></div>
+    <button id="bMenu" aria-label="Menü"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button id="bNew">Neu</button>
+    <button id="bAcc" class="primary" disabled hidden>Anklagen</button>
+  </header>
+  <div class="gridwrap"><div id="grid" role="grid" aria-label="Grundriss"></div></div>
+  <div class="tools">
+    <button id="tSet" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>Setzen</button>
+    <button id="tX" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Ausschluss</button>
+    <button id="tClear"><svg class="i" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/></svg>Löschen</button>
+    <button id="tUndo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Zurück</button>
+    <button id="tRedo"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>Vor</button>
+    <button id="tHint"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v1h-7z"/></svg>Tipp</button>
+  </div>
+  <div id="msg" role="status" aria-live="polite"></div>
+  <div id="people"></div>
+</div>
+<dialog id="dNew"><h2>Neuer Fall</h2><div class="stack" id="levels"></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
+<dialog id="dMenu"><h2>Einstellungen</h2><div class="seg" id="theme"><button data-t="system">System</button><button data-t="light">Hell</button><button data-t="dark">Dunkel</button></div><div id="opts"></div><div class="row"><button id="mReset">Von vorn</button><button id="mStats">Statistik</button><button id="mHelp">Regeln</button><button data-close class="primary">Fertig</button></div></dialog>
+<dialog id="dHelp"><h2>Regeln</h2>
+  <p>In jeder Zeile und jeder Spalte steht genau eine Person. Auf Möbeln, auf denen man nicht sitzen, liegen oder stehen kann, ist niemand.</p>
+  <p>Alle Hinweise stimmen. „Neben“ heißt: direkt darüber, darunter, links oder rechts und im selben Raum. Norden ist oben.</p>
+  <p>Das Opfer war mit genau einer anderen Person im Raum. Die hat es getan. Stell alle auf und klag an.</p>
+  <p>Person wählen, dann Feld antippen. „Ausschluss“ macht Kreuze nur für die gewählte Person. Die gewählte Person nochmal antippen hakt ihren Hinweis ab.</p>
+  <div class="row"><button data-close class="primary">Los</button></div></dialog>
+<dialog id="dAcc"><h2>Wer war es?</h2><div class="stack" id="accList"></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
+<dialog id="dStats"><h2>Statistik</h2><table id="stats"></table><div class="row"><button data-close class="primary">Schließen</button></div></dialog>
+<dialog id="dWin"><h2>Fall gelöst!</h2><p id="winText"></p><div class="row"><button id="wNew" class="primary">Neuer Fall</button><button data-close>Schließen</button></div></dialog>
+<script>
+'use strict';
+/* ---------- Welt ---------- */
+const PLACES = [
+  ['Villa Rabenstein', [['Küche', 'in der Küche'], ['Salon', 'im Salon'], ['Bibliothek', 'in der Bibliothek'], ['Bad', 'im Bad'], ['Diele', 'in der Diele'], ['Atelier', 'im Atelier'], ['Gästezimmer', 'im Gästezimmer'], ['Wintergarten', 'im Wintergarten']]],
+  ['Dampfer Möwenruh', [['Kombüse', 'in der Kombüse'], ['Brücke', 'auf der Brücke'], ['Ballsaal', 'im Ballsaal'], ['Kajüte', 'in der Kajüte'], ['Sonnendeck', 'auf dem Sonnendeck'], ['Maschinenraum', 'im Maschinenraum'], ['Bar', 'in der Bar'], ['Lagerraum', 'im Lagerraum']]],
+  ['Hotel Schneeglöckchen', [['Rezeption', 'in der Rezeption'], ['Sauna', 'in der Sauna'], ['Speisesaal', 'im Speisesaal'], ['Suite', 'in der Suite'], ['Skikeller', 'im Skikeller'], ['Kaminzimmer', 'im Kaminzimmer'], ['Wäscherei', 'in der Wäscherei'], ['Terrasse', 'auf der Terrasse']]],
+  ['Museum am Moor', [['Foyer', 'im Foyer'], ['Mumiensaal', 'im Mumiensaal'], ['Werkstatt', 'in der Werkstatt'], ['Café', 'im Café'], ['Archiv', 'im Archiv'], ['Münzkabinett', 'im Münzkabinett'], ['Garderobe', 'in der Garderobe'], ['Sternwarte', 'in der Sternwarte']]],
+  ['Theater Funkelstein', [['Bühne', 'auf der Bühne'], ['Loge', 'in der Loge'], ['Requisite', 'in der Requisite'], ['Maske', 'in der Maske'], ['Foyer', 'im Foyer'], ['Probenraum', 'im Probenraum'], ['Kasse', 'an der Kasse'], ['Schneiderei', 'in der Schneiderei']]]
+];
+const NAMES = [['Ada', '#c2413b'], ['Bruno', '#2f74c0'], ['Carlo', '#2f9155'], ['Dana', '#a24bbd'], ['Emil', '#c9771c'], ['Fritzi', '#1f8f94'], ['Gustl', '#7a6a2c'], ['Hedi', '#d1497f'], ['Ivo', '#5560c9'], ['Jule', '#6d8f1f'], ['Kuno', '#8a5238'], ['Lotte', '#4f7d8c']];
+const VICTIMS = ['Baron Vogelsang', 'Vera Valentin', 'Direktor Voss', 'Viola Vornehm', 'Vincent Vandal', 'Tante Vroni'];
+const s1 = 'stroke="#2a2018" stroke-width="1.4" stroke-linejoin="round"';
+const OBJ = { // on: Satz, wenn jemand darauf ist; near: neben ...
+  stuhl: { on: 'Saß auf einem Stuhl.', near: 'einem Stuhl', g: `<path d="M12 8h16v12H12z" fill="#b9803f" ${s1}/><path d="M9 20h22v5H9zM11 25v9M29 25v9" fill="#d09a55" ${s1}/>` },
+  teppich: { on: 'Stand auf einem Teppich.', near: 'einem Teppich', g: `<rect x="3" y="8" width="34" height="24" rx="2" fill="#a8434a" ${s1}/><rect x="7" y="12" width="26" height="16" fill="none" stroke="#f0cf8a" stroke-width="1.6"/><path d="M20 14l7 6-7 6-7-6z" fill="#f0cf8a"/>` },
+  bett: { on: 'Lag auf einem Bett.', near: 'einem Bett', g: `<rect x="4" y="9" width="32" height="23" rx="3" fill="#7a5233" ${s1}/><rect x="13" y="12" width="21" height="17" rx="2" fill="#5f86b5"/><rect x="6" y="12" width="8" height="17" rx="2" fill="#f3efe4"/>` },
+  sofa: { on: 'Saß auf einem Sofa.', near: 'einem Sofa', g: `<path d="M8 11h24v10H8z" fill="#4c8a6a" ${s1}/><path d="M3 17h7v13H3zM30 17h7v13h-7z" fill="#3d7357" ${s1}/><path d="M9 20h22v10H9z" fill="#63a582" ${s1}/>` },
+  pflanze: { near: 'einer Pflanze', g: `<path d="M13 25h14l-2 11H15z" fill="#b5673a" ${s1}/><path d="M20 25C8 22 8 10 10 7c6 2 9 8 10 13C21 14 24 8 30 6c2 6 1 16-10 19z" fill="#4d9a4a" ${s1}/>` },
+  tisch: { near: 'einem Tisch', g: `<ellipse cx="20" cy="17" rx="17" ry="9" fill="#a8733f" ${s1}/><path d="M9 23v11M31 23v11M20 26v10" stroke="#7a5233" stroke-width="3"/><ellipse cx="20" cy="16" rx="6" ry="3" fill="#f3efe4"/>` },
+  regal: { near: 'einem Regal', g: `<rect x="5" y="4" width="30" height="32" fill="#6f4a2c" ${s1}/><path d="M8 8h4v10H8zM13 9h3v9h-3zM18 7h5v11h-5zM25 9h3v9h-3zM9 22h5v11H9zM16 23h3v10h-3zM21 21h4v12h-4zM27 23h4v10h-4z" fill="#d6a94e"/><path d="M5 20h30" stroke="#2a2018" stroke-width="2"/>` },
+  lampe: { near: 'einer Lampe', g: `<path d="M12 4h16l5 13H7z" fill="#ffd766" ${s1}/><path d="M20 17v16M12 35h16" stroke="#59606a" stroke-width="3"/>` },
+  klavier: { near: 'einem Klavier', g: `<path d="M4 8h32v15H4z" fill="#23262c" ${s1}/><path d="M4 23h32v7H4z" fill="#f7f3e8" ${s1}/><path d="M8 23v4M13 23v4M18 23v4M23 23v4M28 23v4M33 23v4" stroke="#23262c" stroke-width="2"/><path d="M7 30v6M33 30v6" stroke="#23262c" stroke-width="3"/>` },
+  kiste: { near: 'einer Kiste', g: `<rect x="5" y="9" width="30" height="25" fill="#b98850" ${s1}/><path d="M5 17h30M12 9v25M28 9v25" stroke="#7a5430" stroke-width="2"/>` }
+};
+const LEVELS = [['Leicht', 5, 4], ['Mittel', 6, 5], ['Schwer', 7, 6], ['Extrem', 8, 7]];
+const $ = id => document.getElementById(id), rint = n => Math.floor(Math.random() * n), pick1 = a => a[rint(a.length)];
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rint(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const store = { get(k, d) { try { const v = localStorage.getItem('tatraster.' + k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('tatraster.' + k, JSON.stringify(v)); } catch { /* geht auch ohne */ } } };
+
+/* ---------- Fall: Grundriss, Lösung, Hinweise ---------- */
+const row = (f, i) => Math.floor(i / f.n), col = (f, i) => i % f.n;
+const around = (f, i) => { const o = [], r = row(f, i), c = col(f, i); if (r) o.push(i - f.n); if (r < f.n - 1) o.push(i + f.n); if (c) o.push(i - 1); if (c < f.n - 1) o.push(i + 1); return o; };
+const free = (f, i) => !f.obj[i] || !!OBJ[f.obj[i]].on;
+const isNear = (f, i, k) => around(f, i).some(j => f.room[j] === f.room[i] && f.obj[j] === k);
+function floorplan(level) {
+  const [, n, k] = LEVELS[level];
+  for (;;) {
+    const room = Array(n * n).fill(-1), f = { n, room }; shuffle([...Array(n * n).keys()]).slice(0, k).forEach((i, r) => { room[i] = r; });
+    while (room.includes(-1)) { const size = Array.from({ length: k }, (_, r) => room.filter(x => x === r).length), grow = []; room.forEach((x, i) => { if (x < 0) around(f, i).forEach(j => { if (room[j] >= 0) grow.push([i, room[j], size[room[j]] + Math.random() * 4]); }); }); grow.sort((a, b) => a[2] - b[2]); room[grow[0][0]] = grow[0][1]; }
+    if (Array.from({ length: k }, (_, r) => room.filter(x => x === r).length).some(s => s < 3)) continue;
+    const obj = Array(n * n).fill(null), kinds = shuffle(Object.keys(OBJ)).slice(0, 6 + Math.min(3, level)), on = kinds.filter(q => OBJ[q].on), off = kinds.filter(q => !OBJ[q].on);
+    if (on.length < 2 || off.length < 2) continue;
+    shuffle([...Array(n * n).keys()]).slice(0, Math.round(n * n * .42)).forEach((i, q) => { obj[i] = q % 2 ? pick1(on) : pick1(off); });
+    const win = Array(n * n).fill(''); for (let i = 0; i < n * n; i++) { const r = row(f, i), c = col(f, i), e = []; if (!r) e.push('t'); if (r === n - 1) e.push('b'); if (!c) e.push('l'); if (c === n - 1) e.push('r'); if (e.length && Math.random() < .3) win[i] = pick1(e); }
+    return { n, k, room, obj, win };
+  }
+}
+function unary(f, q, i) {
+  switch (q.t) { case 'room': return f.room[i] === q.r; case 'notroom': return f.room[i] !== q.r; case 'on': return f.obj[i] === q.k; case 'near': return isNear(f, i, q.k); case 'win': return !!f.win[i]; case 'plain': return !f.obj[i]; }
+  return true;
+}
+function binary(f, q, a, b) { // a = Person des Hinweises, b = genannte Person
+  switch (q.t) {
+    case 'north': return row(f, a) < row(f, b); case 'south': return row(f, a) > row(f, b); case 'west': return col(f, a) < col(f, b); case 'east': return col(f, a) > col(f, b);
+    case 'rd': return row(f, a) - row(f, b) === q.d; case 'cd': return col(f, a) - col(f, b) === q.d; case 'same': return f.room[a] === f.room[b]; case 'diff': return f.room[a] !== f.room[b];
+  }
+  return true;
+}
+const BIN = new Set(['north', 'south', 'west', 'east', 'rd', 'cd', 'same', 'diff']);
+function clueText(f, q) {
+  const N = q.q === undefined ? '' : f.people[q.q].name;
+  switch (q.t) {
+    case 'room': return `War ${f.rooms[q.r][1]}.`; case 'notroom': return `War nicht ${f.rooms[q.r][1]}.`; case 'on': return OBJ[q.k].on; case 'near': return `War neben ${OBJ[q.k].near}.`; case 'win': return 'War an einem Fenster.'; case 'plain': return 'Stand auf einem leeren Feld ohne Möbel.';
+    case 'north': return `War weiter nördlich als ${N}.`; case 'south': return `War weiter südlich als ${N}.`; case 'west': return `War weiter westlich als ${N}.`; case 'east': return `War weiter östlich als ${N}.`;
+    case 'rd': return `War genau eine Zeile ${q.d < 0 ? 'über' : 'unter'} ${N}.`; case 'cd': return `War genau eine Spalte ${q.d < 0 ? 'links' : 'rechts'} von ${N}.`;
+    case 'same': return `War im selben Raum wie ${N}.`; case 'diff': return `War in einem anderen Raum als ${N}.`; case 'count': return q.c === 0 ? 'War allein im Raum.' : 'War mit genau einer anderen Person im Raum.';
+  }
+  return '';
+}
+/* Schließt Felder aus, bis nichts mehr geht. Jede Streichung ist zwingend; bleibt je Person ein Feld, ist die Lösung eindeutig. */
+function deduce(f, clues, fixed, stopAtNew) {
+  const n = f.n, P = f.people.length, cand = Array.from({ length: P }, (_, p) => { const o = []; for (let i = 0; i < n * n; i++) if (free(f, i) && (fixed[p] < 0 || fixed[p] === undefined || fixed[p] === i)) o.push(i); return o; }), why = Array.from({ length: P }, () => new Map()); let dirty = true, bad = false;
+  const known = p => fixed[p] >= 0;
+  const keep = (p, test, reason) => { const o = cand[p].filter(test); if (o.length < cand[p].length) { why[p].set(reason, (why[p].get(reason) || 0) + cand[p].length - o.length); cand[p] = o; dirty = true; if (!o.length) bad = true; } };
+  const all = clues.concat([{ p: P - 1, t: 'count', c: 1 }]), rules = [
+    () => { for (const q of all) if (!BIN.has(q.t) && q.t !== 'count') keep(q.p, i => unary(f, q, i), 'c' + all.indexOf(q)); },
+    () => { for (let p = 0; p < P; p++) if (cand[p].length === 1) { const a = cand[p][0]; for (let q = 0; q < P; q++) if (q !== p) keep(q, i => row(f, i) !== row(f, a) && col(f, i) !== col(f, a), 'lines'); } },
+    () => { for (const q of all) if (BIN.has(q.t)) { const ok = (a, b) => row(f, a) !== row(f, b) && col(f, a) !== col(f, b) && binary(f, q, a, b), id = 'c' + all.indexOf(q); keep(q.p, a => cand[q.q].some(b => ok(a, b)), id); keep(q.q, b => cand[q.p].some(a => ok(a, b)), id); } },
+    () => { for (const g of [row, col]) for (let r = 0; r < n; r++) { const who = []; for (let p = 0; p < P; p++) if (cand[p].some(i => g(f, i) === r)) who.push(p); if (who.length === 1) keep(who[0], i => g(f, i) === r, g === row ? 'row' : 'col'); } },
+    () => { for (const q of all) if (q.t === 'count') { const id = 'c' + all.indexOf(q), R = r => { let forced = 0, can = 0; for (let o = 0; o < P; o++) if (o !== q.p) { if (cand[o].every(i => f.room[i] === r)) forced++; if (cand[o].some(i => f.room[i] === r)) can++; } return [forced, can]; }, info = Array.from({ length: f.k }, (_, r) => R(r)); keep(q.p, i => info[f.room[i]][0] <= q.c && info[f.room[i]][1] >= q.c, id); if (!cand[q.p].length) return; const r = f.room[cand[q.p][0]]; if (cand[q.p].every(i => f.room[i] === r)) { const [forced, can] = R(r); for (let o = 0; o < P; o++) if (o !== q.p) { const inR = cand[o].every(i => f.room[i] === r), may = cand[o].some(i => f.room[i] === r); if (forced === q.c && !inR) keep(o, i => f.room[i] !== r, id); else if (can === q.c && may) keep(o, i => f.room[i] === r, id); } } } },
+    () => { for (const g of [row, col]) { const L = cand.map(c => [...new Set(c.map(i => g(f, i)))]); for (let a = 0; a < P; a++) for (let b = a + 1; b < P; b++) { const u = new Set([...L[a], ...L[b]]); if (u.size === 2) for (let o = 0; o < P; o++) if (o !== a && o !== b) keep(o, i => !u.has(g(f, i)), g === row ? 'prow' : 'pcol'); for (let c = b + 1; c < P; c++) { const v = new Set([...u, ...L[c]]); if (v.size === 3) for (let o = 0; o < P; o++) if (o !== a && o !== b && o !== c) keep(o, i => !v.has(g(f, i)), g === row ? 'prow' : 'pcol'); } } } }
+  ];
+  let rounds = 0;
+  while (dirty && !bad && rounds++ < 200) {
+    dirty = false;
+    for (const r of rules) { r(); if (bad) break; if (stopAtNew) { const p = cand.findIndex((c, q) => c.length === 1 && !known(q)); if (p >= 0) return { cand, why, found: p, all }; } if (dirty) break; }
+  }
+  return { cand, why, bad, found: -1, all, solved: !bad && cand.every(c => c.length === 1) };
+}
+function makeCase(level) {
+  for (;;) {
+    const f = floorplan(level), n = f.n, place = pick1(PLACES); f.level = level; f.place = place[0]; f.rooms = shuffle(place[1].slice()).slice(0, f.k);
+    f.people = shuffle(NAMES.slice()).slice(0, n - 1).sort((a, b) => a[0].localeCompare(b[0])).map(([name, color]) => ({ name, color })); f.people.push({ name: pick1(VICTIMS), color: '#5b6068', victim: true });
+    let sol = null;
+    for (let t = 0; t < 60 && !sol; t++) { const cols = shuffle([...Array(n).keys()]), c = cols.map((x, r) => r * n + x); if (!c.every(i => free(f, i))) continue; const o = shuffle(c), v = o[n - 1], m = o.filter(i => f.room[i] === f.room[v]); if (m.length === 2) sol = o; }
+    if (!sol) continue;
+    f.sol = sol; f.killer = sol.findIndex((i, p) => p !== n - 1 && f.room[i] === f.room[sol[n - 1]]);
+    const pool = []; // alle wahren Hinweise mit Gewicht je Stufe
+    const W = [[7, 2, 6, 6, 3, 1, 2, 1, 3, 1, 2], [4, 2, 5, 6, 3, 1, 4, 2, 3, 1, 2], [2, 2, 4, 6, 3, 1, 5, 3, 3, 2, 2], [1, 2, 3, 5, 3, 1, 6, 4, 4, 2, 2]][level];
+    for (let p = 0; p < n - 1; p++) {
+      const i = sol[p], add = (q, w) => pool.push({ q: { p, ...q }, w: w * (.5 + Math.random()) });
+      add({ t: 'room', r: f.room[i] }, W[0]); for (let r = 0; r < f.k; r++) if (r !== f.room[i]) add({ t: 'notroom', r }, W[1] * .4); if (f.obj[i]) add({ t: 'on', k: f.obj[i] }, W[2]); else add({ t: 'plain' }, W[5]); for (const k in OBJ) if (isNear(f, i, k)) add({ t: 'near', k }, W[3]); if (f.win[i]) add({ t: 'win' }, W[4]);
+      for (let o = 0; o < n; o++) if (o !== p) { const j = sol[o], dr = row(f, i) - row(f, j), dc = col(f, i) - col(f, j); add({ t: dr < 0 ? 'north' : 'south', q: o }, W[6] * .5); add({ t: dc < 0 ? 'west' : 'east', q: o }, W[6] * .5); if (Math.abs(dr) === 1) add({ t: 'rd', q: o, d: dr }, W[7]); if (Math.abs(dc) === 1) add({ t: 'cd', q: o, d: dc }, W[7]); if (o < n - 1) { if (f.room[i] === f.room[j]) add({ t: 'same', q: o }, W[8]); else add({ t: 'diff', q: o }, W[9] * .4); } }
+      const mates = sol.filter(x => f.room[x] === f.room[i]).length - 1; if (mates < 2) add({ t: 'count', c: mates }, W[10]);
+    }
+    const best = p => pool.filter(x => x.q.p === p && !x.used).sort((a, b) => b.w - a.w), clues = [], none = Array(n).fill(-1), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (let p = 0; p < n - 1; p++) { const x = best(p)[0]; x.used = true; clues.push(x.q); }
+    let d = deduce(f, clues, none), guard = 0;
+    while (!d.solved && guard++ < 40) {
+      const open = [...Array(n - 1).keys()].filter(p => clues.filter(q => q.p === p).length < (level < 2 ? 2 : 3)).sort((a, b) => d.cand[b].length - d.cand[a].length + (Math.random() - .5) * 3); if (!open.length) break;
+      const p = open[0], opts = best(p).filter(x => !clues.some(q => same(q, x.q)) && !(x.q.t === 'notroom' && clues.some(q => q.p === p && q.t === 'room'))).slice(0, 8); let pickd = null, score = 1e9;
+      for (const x of opts) { const e = deduce(f, clues.concat(x.q), none), s = e.cand.reduce((a, c) => a + c.length, 0); if (s < score) { score = s; pickd = x; } }
+      if (!pickd) { pool.filter(x => x.q.p === p).forEach(x => { x.used = true; }); clues.push({ p, t: 'room', r: f.room[sol[p]] }); } else { pickd.used = true; clues.push(pickd.q); }
+      d = deduce(f, clues, none);
+    }
+    if (!d.solved) continue;
+    for (const q of shuffle(clues.slice())) { if (clues.filter(x => x.p === q.p).length < 2) continue; const rest = clues.filter(x => x !== q); if (deduce(f, rest, none).solved) clues.splice(clues.indexOf(q), 1); } // Überflüssiges weg
+    if (level < 2 && clues.length > n + 2) continue;
+    f.clues = clues.sort((a, b) => a.p - b.p); f.no = 1 + rint(9999); return f;
+  }
+}
+
+/* ---------- Spiel ---------- */
+const OPTS = [['auto', 'Zeilen und Spalten gesetzter Personen abdunkeln', true], ['wrong', 'Falsche Plätze sofort zeigen', false], ['timer', 'Zeit anzeigen', true]], opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {}));
+let F = null, S = null, sp = 0, mode = 'set', undo = [], redo = [], tip = null, plan = null, cells = [];
+function start(f) { F = f; S = { pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
+const snap = () => JSON.stringify([S.pos, S.x, S.done]);
+function change(fn) { if (S.over) return; const b = snap(); fn(); if (snap() === b) return render(); undo.push(b); if (undo.length > 150) undo.shift(); redo = []; tip = null; say(''); save(); render(); }
+function travel(a, b) { if (!a.length || S.over) return; b.push(snap()); [S.pos, S.x, S.done] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
+function tapCell(i) {
+  if (S.over) return; const on = S.pos.indexOf(i);
+  if (mode === 'x') { if (on >= 0) { sp = on; return render(); } return change(() => { const l = S.x[sp], k = l.indexOf(i); if (k >= 0) l.splice(k, 1); else l.push(i); }); }
+  if (on >= 0 && on !== sp) { sp = on; scrollTo(sp); return render(); }
+  if (!free(F, i)) return say('Auf diesem Möbel ist niemand.');
+  change(() => { if (on === sp) S.pos[sp] = -1; else { S.pos[sp] = i; S.run = true; const k = S.x[sp].indexOf(i); if (k >= 0) S.x[sp].splice(k, 1); } });
+}
+function scrollTo(p) { const e = $('people').children[p]; if (e) e.scrollIntoView({ block: 'nearest' }); }
+function blocked(p, i) { return !free(F, i) || opt.auto && S.pos.some((j, o) => o !== p && j >= 0 && j !== i && (row(F, i) === row(F, j) || col(F, i) === col(F, j))); }
+const RULE = { lines: 'Zeilen und Spalten von schon feststehenden Personen fallen weg.', row: 'In einer Zeile kann sonst niemand stehen.', col: 'In einer Spalte kann sonst niemand stehen.', prow: 'Zwei oder drei andere Personen belegen zusammen ebenso viele Zeilen.', pcol: 'Zwei oder drei andere Personen belegen zusammen ebenso viele Spalten.' };
+function hint() {
+  if (S.over) return; const key = JSON.stringify(S.pos);
+  if (!plan || plan.key !== key) {
+    S.tips++; const wrong = S.pos.map((i, p) => i >= 0 && i !== F.sol[p] ? p : -1).filter(p => p >= 0);
+    if (wrong.length) plan = { key, stage: 0, wrong }; else { const d = deduce(F, F.clues, S.pos, true); if (d.found < 0) return say('Alle stehen. Wer war mit dem Opfer allein im Raum?'); const src = [...d.why[d.found]].sort((a, b) => b[1] - a[1]).map(([k]) => k[0] === 'c' && k !== 'col' ? d.all[+k.slice(1)] : k), txt = src.map(q => typeof q === 'string' ? RULE[q] : q.p === F.n - 1 ? 'Das Opfer war mit genau einer Person im Raum.' : `${F.people[q.p].name}: ${clueText(F, q)}`); plan = { key, stage: 0, p: d.found, i: d.cand[d.found][0], txt: [...new Set(txt)].slice(0, 4) }; }
+  }
+  if (plan.wrong) { plan.stage++; const n = plan.wrong.length; if (plan.stage < 2) return say(n === 1 ? 'Eine Person steht falsch.' : n + ' Personen stehen falsch.', 'Zeigen', hint); tip = { area: [], target: plan.wrong.map(p => S.pos[p]) }; say('Diese Plätze stimmen nicht.', 'Entfernen', () => change(() => plan.wrong.forEach(p => { S.pos[p] = -1; }))); return render(); }
+  const st = plan.stage = Math.min(4, plan.stage + 1), name = F.people[plan.p].name, r = F.room[plan.i]; sp = plan.p; scrollTo(sp);
+  if (st === 1) { tip = null; say(`Der Platz von ${name} lässt sich jetzt bestimmen.`, 'Mehr', hint); }
+  else if (st === 2) { tip = null; say(plan.txt.join(' '), 'Mehr', hint); }
+  else if (st === 3) { tip = { area: F.room.map((x, i) => x === r ? i : -1).filter(i => i >= 0), target: [] }; say(`${name} war ${F.rooms[r][1]}.`, 'Mehr', hint); }
+  else { tip = { area: [], target: [plan.i] }; say(`Zeile ${row(F, plan.i) + 1}, Spalte ${col(F, plan.i) + 1}.`, 'Setzen', () => change(() => { S.pos[plan.p] = plan.i; S.run = true; })); }
+  render();
+}
+function accuse(p) {
+  $('dAcc').close();
+  if (S.pos.some((i, q) => i !== F.sol[q])) return say('Die Aufstellung passt noch nicht zu allen Hinweisen.');
+  if (p !== F.killer) { S.miss++; save(); return say(`${F.people[p].name} war nicht mit dem Opfer allein.`); }
+  S.over = true; tip = null; const k = F.people[p].name; let best = false; stat(s => { s.won++; s.sum += S.time; if (s.best === null || S.time < s.best) { best = s.best !== null; s.best = S.time; } });
+  $('winText').textContent = `${k} war mit ${F.people[F.n - 1].name} allein ${F.rooms[F.room[F.sol[p]]][1]}. ${LEVELS[F.level][0]} in ${clock(S.time)}${best ? ', neue Bestzeit' : ''}. Tipps: ${S.tips}.`; save(); render(); fireworks(); setTimeout(() => { if (S.over) $('dWin').showModal(); }, 700);
+}
+
+/* ---------- Anzeige ---------- */
+const FLOORS = [['#c98f5a', 0], ['#6f9fc4', 0], ['#7fae72', 0], ['#b98bc0', 0], ['#d3b55c', 0], ['#cf7f7f', 0], ['#6fb3a8', 0], ['#9a9a8a', 0]];
+function build() {
+  const g = $('grid'), n = F.n, label = F.rooms.map((_, r) => { const l = F.room.map((x, i) => x === r ? i : -1).filter(i => i >= 0); return l.find(i => i % n < n - 1 && F.room[i + 1] === r) ?? l.find(i => i % n < n - 1) ?? l[0]; }); g.style.setProperty('--n', n); g.style.gridTemplate = `repeat(${n}, minmax(0, 1fr)) / repeat(${n}, minmax(0, 1fr))`; g.replaceChildren(); cells = [];
+  for (let i = 0; i < n * n; i++) {
+    const c = document.createElement('div'), r = F.room[i]; c.className = 'c' + (F.win[i] ? ' w-' + F.win[i] : ''); c.dataset.i = i; c.style.background = `color-mix(in srgb, ${FLOORS[r][0]} 62%, hsl(35 12% var(--floor)))`;
+    if (col(F, i) < n - 1) { const o = F.room[i + 1] !== r; if (o) c.style.borderRightWidth = '3px'; } if (row(F, i) < n - 1 && F.room[i + n] !== r) c.style.borderBottomWidth = '3px';
+    c.innerHTML = (F.obj[i] ? `<svg viewBox="0 0 40 40" aria-hidden="true">${OBJ[F.obj[i]].g}</svg>` : '') + '<div class="d"></div>'; c.setAttribute('role', 'gridcell');
+    if (label[r] === i) { const s = document.createElement('span'); s.className = 'rn'; s.textContent = F.rooms[r][0]; c.append(s); }
+    const dyn = document.createElement('div'); dyn.className = 'dyn'; c.append(dyn); c.setAttribute('aria-label', `Zeile ${row(F, i) + 1}, Spalte ${col(F, i) + 1}, ${F.rooms[r][0]}`); g.append(c); cells.push(c);
+  }
+  const l = $('people'); l.replaceChildren();
+  F.people.forEach((p, k) => { const b = document.createElement('div'); b.className = 'p'; b.tabIndex = 0; b.setAttribute('role', 'button'); const t = document.createElement('div'); t.className = 'tok'; t.style.setProperty('--pc', p.color); t.textContent = p.victim ? '†' : p.name[0]; const d = document.createElement('div'), h = document.createElement('b'); h.textContent = p.victim ? `${p.name} (Opfer)` : p.name; d.append(h); const list = p.victim ? ['War mit genau einer Person im Raum: Die war es.'] : F.clues.filter(q => q.p === k).map(q => clueText(F, q)); const e = document.createElement('p'); e.textContent = list.join(' '); d.append(e); b.append(t, d); const go = () => { if (S.over) return; if (sp === k) return change(() => { S.done[k] = !S.done[k]; }); sp = k; tip = null; say(''); render(); }; b.onclick = go; b.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); go(); } }; l.append(b); });
+  $('title').textContent = F.place;
+}
+function say(t, label, fn) { const m = $('msg'); m.replaceChildren(); if (t) { const s = document.createElement('span'); s.textContent = t; m.append(s); } if (label) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; m.append(b); } }
+const clock = t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+function showTime() { $('sub').textContent = `${LEVELS[F.level][0]}, Fall ${F.no}${opt.timer ? ', ' + clock(S.time) : ''}`; }
+function render() {
+  if (!F) return;
+  cells.forEach((c, i) => {
+    const on = S.pos.indexOf(i), dim = !S.over && on < 0 && blocked(sp, i) && free(F, i); let cls = c.className.replace(/ (dim|hl|ht|bad)\b/g, ''); if (dim) cls += ' dim'; if (tip && tip.area.includes(i)) cls += ' hl'; if (tip && tip.target.includes(i)) cls += ' ht'; if (on >= 0 && opt.wrong && i !== F.sol[on]) cls += ' bad'; if (c.className !== cls) c.className = cls;
+    const p = on >= 0 ? F.people[on] : null, html = p ? `<div class="tok${on === sp && !S.over ? ' sel' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</div>` : S.x[sp].includes(i) && !S.over ? '<div class="x"></div>' : ''; const d = c.lastChild; if (d._h !== html) { d._h = html; d.innerHTML = html; }
+  });
+  [...$('people').children].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : ''); });
+  $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tClear').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); showTime();
+}
+let saveT = 0; function saveNow() { clearTimeout(saveT); if (F) store.set('game', { F, S, undo: undo.slice(-40) }); } function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }
+function stat(fn) { const a = store.get('stats', {}), s = a[F.level] || { won: 0, best: null, sum: 0 }; fn(s); a[F.level] = s; store.set('stats', a); }
+let fw = null;
+function fireworks() {
+  stopFireworks(); if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50'; document.body.append(cv); const W = innerWidth, H = innerHeight, k = Math.min(devicePixelRatio || 1, 1.5), g = cv.getContext('2d'), me = {}; cv.width = W * k; cv.height = H * k; g.scale(k, k); g.lineCap = 'round'; fw = { me, cv }; let sp = [], next = 0, t = 0, prev = performance.now(); const rnd = (a, b) => a + Math.random() * (b - a);
+  (function fr() { if (!fw || fw.me !== me) return; const now = performance.now(), dt = Math.min(.05, (now - prev) / 1000); prev = now; t += dt; if (t >= next && t < 8) { next = t + rnd(.2, .5); const x = rnd(W * .1, W * .9), y = rnd(H * .1, H * .5), h = rnd(0, 360); for (let i = 0; i < 60; i++) { const a = rnd(0, 6.28), v = rnd(60, 340); sp.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a: 0, l: rnd(.8, 1.6), c: `hsl(${h + rnd(-20, 20)} 100% 56%)` }); } } g.clearRect(0, 0, W, H); g.lineWidth = 3.5; for (const p of sp) { const q = Math.pow(.2, dt); p.vx *= q; p.vy = p.vy * q + 180 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += dt; g.globalAlpha = Math.max(0, 1 - p.a / p.l); g.strokeStyle = p.c; g.beginPath(); g.moveTo(p.x - p.vx * .045, p.y - p.vy * .045); g.lineTo(p.x, p.y); g.stroke(); } sp = sp.filter(p => p.a < p.l); if (t > 8 && !sp.length) stopFireworks(); else requestAnimationFrame(fr); })();
+}
+function stopFireworks() { if (fw) { fw.cv.remove(); fw = null; } }
+
+/* ---------- Bedienung ---------- */
+$('grid').addEventListener('click', e => { const c = e.target.closest('.c'); if (c) tapCell(+c.dataset.i); });
+$('tSet').onclick = () => { mode = 'set'; render(); }; $('tX').onclick = () => { mode = 'x'; render(); }; $('tClear').onclick = () => change(() => { S.pos[sp] = -1; S.x[sp] = []; }); $('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo); $('tHint').onclick = hint;
+const newD = () => $('dNew').showModal(); $('bNew').onclick = newD; $('wNew').onclick = () => { $('dWin').close(); newD(); };
+LEVELS.forEach((l, k) => { const b = document.createElement('button'); b.textContent = `${l[0]} (${l[1]} Personen)`; b.onclick = () => { $('dNew').close(); store.set('level', k); say('Fall wird vorbereitet …'); setTimeout(() => start(makeCase(k)), 30); }; $('levels').append(b); });
+$('bAcc').onclick = () => { const l = $('accList'); l.replaceChildren(); F.people.forEach((p, k) => { if (p.victim) return; const b = document.createElement('button'), t = document.createElement('div'), s = document.createElement('span'); b.className = 'acc'; t.className = 'tok'; t.style.setProperty('--pc', p.color); t.textContent = p.name[0]; s.textContent = p.name; b.append(t, s); b.onclick = () => accuse(k); l.append(b); }); $('dAcc').showModal(); };
+OPTS.forEach(([k, text]) => { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" id="o-${k}"><span>${text}</span>`; const c = l.firstChild; c.checked = opt[k]; c.onchange = () => { opt[k] = c.checked; store.set('opt', opt); render(); }; $('opts').append(l); });
+function setTheme(t, init) { if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!init) delete document.documentElement.dataset.theme; $('theme').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); if (!init) store.set('theme', t); }
+$('theme').querySelectorAll('button').forEach(b => { b.onclick = () => setTheme(b.dataset.t); }); setTheme(store.get('theme', 'system'), true);
+$('bMenu').onclick = () => $('dMenu').showModal(); $('mHelp').onclick = () => { $('dMenu').close(); $('dHelp').showModal(); }; $('mReset').onclick = () => { $('dMenu').close(); start(F); };
+$('mStats').onclick = () => { $('dMenu').close(); const a = store.get('stats', {}); $('stats').innerHTML = '<tr><th>Stufe</th><th>Gelöst</th><th>Bestzeit</th><th>Schnitt</th></tr>' + LEVELS.map((l, k) => { const s = a[k] || {}; return `<tr><td>${l[0]}</td><td>${s.won || 0}</td><td>${s.best == null ? '–' : clock(s.best)}</td><td>${s.won ? clock(Math.round(s.sum / s.won)) : '–'}</td></tr>`; }).join(''); $('dStats').showModal(); };
+document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); }); $('dWin').addEventListener('close', stopFireworks);
+addEventListener('keydown', e => { if (document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); travel(undo, redo); } else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); travel(redo, undo); } else if (e.ctrlKey || e.altKey) return; else if (k === 'x') { mode = mode === 'x' ? 'set' : 'x'; render(); } else if (k === 'h') hint(); else { const p = F.people.findIndex(q => !q.victim && q.name[0].toLowerCase() === k); if (p >= 0) { sp = p; scrollTo(p); render(); } } });
+setInterval(() => { if (S && S.run && !S.over && !document.hidden && !document.querySelector('dialog[open]')) { S.time++; showTime(); if (S.time % 10 === 0) save(); } }, 1000);
+addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+function valid(g) { try { const f = g.F, s = g.S; return !s.over && f.n >= 5 && f.n <= 8 && f.room.length === f.n * f.n && f.people.length === f.n && s.pos.length === f.n && s.x.length === f.n && f.clues.every(q => clueText(f, q)) && deduce(f, f.clues, Array(f.n).fill(-1)).solved; } catch { return false; } }
+const saved = store.get('game', null);
+if (valid(saved)) { F = saved.F; S = saved.S; undo = saved.undo || []; build(); render(); } else { start(makeCase(0)); if (!store.get('seen', false)) { store.set('seen', true); $('dHelp').showModal(); } }
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
+</body>
+</html>
