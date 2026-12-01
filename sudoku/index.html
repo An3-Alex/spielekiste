@@ -109,6 +109,7 @@
   dialog p { margin: 0 0 12px; color: var(--muted); font-size: 14.5px; }
   .stack { display: flex; flex-direction: column; gap: 8px; } .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .lvl { text-align: left; background: var(--cell); } .lvl b { display: block; } .lvl small { color: var(--muted); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; } .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   label { display: flex; gap: 10px; align-items: center; padding: 8px 0; min-height: 42px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 15px; }
   label input { width: 21px; height: 21px; accent-color: var(--accent); flex: none; margin: 0; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14.5px; }
@@ -138,7 +139,7 @@
       <button id="tRedo"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>Vor</button>
       <button id="tClear"><svg class="i" viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7zM12 9.500l5 5M17 9.500l-5 5"/></svg>Löschen</button>
       <button id="tNote" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></svg>Notiz</button>
-      <button id="tAuto"><svg class="i" viewBox="0 0 24 24"><path d="M5 5h.010M12 5h.010M19 5h.010M5 12h.010M12 12h.010M19 12h.010M5 19h.010M12 19h.010M19 19h.010" stroke-width="3.500"/></svg>Alle</button>
+      <button id="tAuto" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M5 5h.010M12 5h.010M19 5h.010M5 12h.010M12 12h.010M19 12h.010M5 19h.010M12 19h.010M19 19h.010" stroke-width="3.500"/></svg>Alle</button>
       <button id="tColor" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 3C8 8 6 11 6 14.500a6 6 0 0 0 12 0C18 11 16 8 12 3z"/></svg>Farbe</button>
       <button id="tHint"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v1h-7z"/></svg>Tipp</button>
     </div>
@@ -150,6 +151,7 @@
 
 <dialog id="dNew"><h2>Neues Rätsel</h2><p id="newWarn">Das laufende Rätsel geht dabei verloren.</p><div class="stack" id="levels"></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
 <dialog id="dMenu"><h2>Einstellungen</h2>
+  <div class="seg" id="theme" role="group" aria-label="Design"><button data-t="system">System</button><button data-t="light">Hell</button><button data-t="dark">Dunkel</button></div>
   <div id="opts"></div>
   <div class="row"><button id="mCheck">Fehler prüfen</button><button id="mReset">Von vorn</button><button id="mStats">Statistik</button><button id="mHelp">Hilfe</button><button data-close class="primary">Fertig</button></div></dialog>
 <dialog id="dReset"><h2>Von vorn anfangen?</h2><p>Alle Einträge, Notizen und Farben dieses Rätsels werden entfernt.</p><div class="row"><button id="rYes" class="primary">Von vorn</button><button data-close>Abbrechen</button></div></dialog>
@@ -334,11 +336,11 @@ function request(level) {
 /* ---------- Spiel ---------- */
 function start(p) {
   stopFireworks();
-  G = { level: p.level, puzzle: p.puzzle, sol: p.sol, val: p.puzzle.slice(), notes: Array(81).fill(0), color: Array(81).fill(0), cut: {}, time: 0, bad: 0, tips: 0, done: false, begun: false, timing: false };
+  G = { level: p.level, puzzle: p.puzzle, sol: p.sol, val: p.puzzle.slice(), notes: Array(81).fill(0), color: Array(81).fill(0), cut: {}, fill: null, time: 0, bad: 0, tips: 0, done: false, begun: false, timing: false };
   undo = []; redo = []; sel = [G.val.indexOf(0)]; active = 0; lit = 0; flagged.clear(); tip = null; plan = null; paused = false;
   setMode('value'); say(''); save(); render();
 }
-const snap = () => JSON.stringify([G.val, G.notes, G.color, G.cut]);
+const snap = () => JSON.stringify([G.val, G.notes, G.color, G.cut, G.fill || null]);
 function change(fn) {
   if (G.done || paused) return;
   const before = snap(); fn();
@@ -357,7 +359,7 @@ function after() {
 }
 function travel(from, to) {
   if (!from.length || G.done || paused) return;
-  to.push(snap()); [G.val, G.notes, G.color, G.cut = {}] = JSON.parse(from.pop()); tip = null; flagged.clear(); say(''); after();
+  to.push(snap()); [G.val, G.notes, G.color, G.cut = {}, G.fill = null] = JSON.parse(from.pop()); tip = null; flagged.clear(); say(''); after();
 }
 const open = i => !G.puzzle[i];
 function put(i, d) {
@@ -372,7 +374,7 @@ function put(i, d) {
   if (d && !lit) lit = d;
   if (!d) return; // eigene Notizen des Feldes bleiben unter der Ziffer erhalten
   if (opt.clean) for (const p of E.peers[i]) if (G.notes[p] & bit(d)) { G.notes[p] &= ~bit(d); (G.cut[i] = G.cut[i] || []).push(p); }
-  if (opt.errors && d !== G.sol[i]) G.bad++;
+  if (d !== G.sol[i]) G.bad++;
 }
 function enter(d, asNote) {
   if (mode === 'color') return;
@@ -391,7 +393,20 @@ function clearCells() {
   }));
 }
 function paintColor(k) { change(() => { const all = sel.every(i => G.color[i] === k); sel.forEach(i => { G.color[i] = all ? 0 : k; }); }); }
-function fillNotes() { change(() => { const c = E.candidates(G.val); for (let i = 0; i < 81; i++) if (!G.val[i]) { G.notes[i] = c[i]; for (const q of E.peers[i]) if (G.val[q] && open(q)) { const l = G.cut[q] = G.cut[q] || []; if (!l.includes(i)) l.push(i); } } }); }
+/* Alle Notizen an und aus: beim Ausschalten bleiben die eigenen Notizen von vorher */
+function fillNotes() {
+  change(() => {
+    if (G.fill) {
+      const { prev, full } = G.fill;
+      for (let i = 0; i < 81; i++) if (full[i] >= 0) G.notes[i] = prev[i] & (G.notes[i] | ~full[i]) | G.notes[i] & ~full[i]; // seitdem Gestrichenes bleibt weg, neu Notiertes bleibt da
+      for (const q in G.cut) G.cut[q] = G.cut[q].filter(p => full[p] < 0 || prev[p] & bit(G.val[q]));
+      G.fill = null; return;
+    }
+    const c = E.candidates(G.val), full = c.map((m, i) => G.val[i] ? -1 : m);
+    G.fill = { prev: G.notes.slice(), full };
+    for (let i = 0; i < 81; i++) if (!G.val[i]) { G.notes[i] = c[i]; for (const q of E.peers[i]) if (G.val[q] && open(q)) { const l = G.cut[q] = G.cut[q] || []; if (!l.includes(i)) l.push(i); } }
+  });
+}
 function check() {
   if (paused) return;
   flagged = new Set(G.val.map((d, i) => d && d !== G.sol[i] ? i : -1).filter(i => i >= 0)); tip = null;
@@ -482,7 +497,7 @@ function hint() {
   else {
     const r = reason(s, plan.cand);
     if (stage === 3) { tip = { cause: s.elim ? s.cause : [], target: s.target, cross: r.cross || [] }; say(r.three, 'Mehr', hint); }
-    else if (s.place) { const [i, d] = s.place; sel = [i]; lit = d; tip = { cause: [], target: [i], cross: r.cross || [], block: r.block || [] }; say(`${r.four} Es ist die ${d}.`, 'Eintragen', () => change(() => put(i, d))); }
+    else if (s.place) { const [i, d] = s.place; sel = [i]; tip = { digit: d, cause: [], target: [i], cross: r.cross || [], block: r.block || [] }; say(`${r.four} Es ist die ${d}.`, 'Eintragen', () => change(() => put(i, d))); }
     else { tip = { cause: s.cause, target: s.target, cut: s.elim, show: plan.cand }; const c = plan.cand; say(r.four, 'Notizen anpassen', () => change(() => s.target.forEach(i => { G.notes[i] = s.elim.reduce((m, [k, d]) => k === i ? m & ~bit(d) : m, c[i]); }))); }
   }
   save(); render();
@@ -498,7 +513,7 @@ const clock = t => (t >= 3600 ? Math.floor(t / 3600) + ':' + String(Math.floor(t
 function showTime() { $('time').textContent = opt.timer ? clock(G.time) : ''; }
 function render() {
   if (!G) return;
-  const one = sel.length === 1 ? sel[0] : -1, hi = !opt.same || G.done ? 0 : opt.first && active ? active : lit; // bleibt stehen, bis eine andere Ziffer angetippt wird
+  const one = sel.length === 1 ? sel[0] : -1, hi = !opt.same || G.done ? 0 : tip && tip.digit ? tip.digit : opt.first ? active : lit; // bleibt stehen, bis eine andere Ziffer angetippt wird
   const near = new Set(opt.peers && one >= 0 && !paused ? E.peers[one] : []), selSet = new Set(sel);
   for (let i = 0; i < 81; i++) {
     const d = G.val[i], dup = d && E.peers[i].some(p => G.val[p] === d);
@@ -508,7 +523,7 @@ function render() {
       if (near.has(i)) cls += ' peer';
       if (d && d === hi) cls += ' same';
       if (G.color[i]) cls += ' m' + G.color[i];
-      if (d && !G.puzzle[i] && (dup || flagged.has(i) || opt.errors && d !== G.sol[i])) cls += ' err';
+      if (d && !G.puzzle[i] && (flagged.has(i) || opt.errors && (dup || d !== G.sol[i]))) cls += ' err';
       if (selSet.has(i)) cls += ' sel';
       if (tip && tip.cross && tip.cross.includes(i)) cls += ' hx';
       if (tip && tip.block && tip.block.includes(i)) cls += ' hb';
@@ -537,7 +552,7 @@ function render() {
   $('lvlName').textContent = LEVELS[G.level][0]; $('err').textContent = opt.errors ? `Fehler ${G.bad}` : ''; showTime();
   $('tUndo').disabled = !undo.length || G.done; $('tRedo').disabled = !redo.length || G.done;
   for (const t of ['tClear', 'tAuto', 'tHint']) $(t).disabled = G.done || paused;
-  $('bPause').disabled = G.done;
+  $('bPause').disabled = G.done; $('tAuto').setAttribute('aria-pressed', !!G.fill);
 }
 function setMode(m) {
   mode = m; $('tNote').setAttribute('aria-pressed', m === 'note'); $('tColor').setAttribute('aria-pressed', m === 'color');
@@ -595,11 +610,17 @@ for (let i = 0; i < 81; i++) { const c = document.createElement('div'); c.classN
 { const c = document.createElement('div'); c.className = 'cover'; c.id = 'cover'; c.hidden = true; c.textContent = 'Pause. Antippen zum Weiterspielen.'; board.append(c); }
 for (let d = 1; d <= 9; d++) {
   const b = document.createElement('button'); b.id = 'p' + d; b.innerHTML = `${d}<small></small>`; b.setAttribute('aria-label', 'Ziffer ' + d);
-  b.onclick = () => { if (opt.first) { active = active === d ? 0 : d; render(); } else enter(d); }; $('pad').append(b);
+  b.onclick = () => pick(d); $('pad').append(b);
 }
 ['Rot', 'Gelb', 'Grün', 'Blau', 'Lila', 'Grau'].forEach((n, k) => { const b = document.createElement('button'); b.id = 'col' + (k + 1); b.setAttribute('aria-label', 'Markieren: ' + n); b.style.background = `var(--m${k + 1})`; b.onclick = () => paintColor(k + 1); $('colors').append(b); });
 { const b = document.createElement('button'); b.id = 'col0'; b.textContent = '×'; b.setAttribute('aria-label', 'Alle Farben entfernen'); b.onclick = () => change(() => G.color.fill(0)); $('colors').append(b); }
 
+function pick(d) { // Ziffernfeld oder Taste
+  if (G.done || paused) return;
+  if (opt.first) { active = lit = active === d ? 0 : d; sel = []; if (tip) { tip = null; say(''); } return render(); }
+  if (mode !== 'color' && sel.length === 1 && !open(sel[0])) { lit = lit === d ? 0 : d; return render(); } // Vorgabe gewählt: nur hervorheben
+  enter(d);
+}
 let dragging = false, dragged = false, pressed = -1;
 const cellAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY), c = el && el.closest('.c'); return c ? +c.dataset.i : -1; };
 board.addEventListener('pointerdown', e => {
@@ -608,7 +629,7 @@ board.addEventListener('pointerdown', e => {
   if (paused) return setPause(false);
   if (G.done) return;
   const i = cellAt(e); if (i < 0) return;
-  if (G.val[i]) lit = lit === G.val[i] && sel.length === 1 && sel[0] === i ? 0 : G.val[i]; // nochmal antippen schaltet aus
+  if (G.val[i] && !opt.first) lit = lit === G.val[i] && sel.length === 1 && sel[0] === i ? 0 : G.val[i]; // nochmal antippen schaltet aus
   dragging = true; dragged = false; pressed = i; if (tip) { tip = null; say(''); }
   sel = e.ctrlKey || e.metaKey || e.shiftKey ? (sel.includes(i) ? sel.filter(k => k !== i) : [...sel, i]) : [i];
   render();
@@ -617,16 +638,16 @@ board.addEventListener('pointermove', e => {
   if (!dragging) return;
   const i = cellAt(e);
   if (i >= 0 && i !== pressed) dragged = true;
-  if (e.pointerType === 'touch' || e.pointerType === 'pen') { if (i >= 0 && dragged && (sel.length !== 1 || sel[0] !== i)) { sel = [i]; if (G.val[i]) lit = G.val[i]; render(); } return; } // Finger: immer nur ein Feld, die Auswahl folgt
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') { if (i >= 0 && dragged && (sel.length !== 1 || sel[0] !== i)) { sel = [i]; if (G.val[i] && !opt.first) lit = G.val[i]; render(); } return; } // Finger: immer nur ein Feld, die Auswahl folgt
   if (i >= 0 && dragged && !sel.includes(i)) { sel = [...sel, i]; render(); }
 });
 function drop(e) {
   if (!dragging) return;
   dragging = false;
-  if (e.type === 'pointercancel' || dragged || !opt.first || !active || mode === 'color' || e.ctrlKey || e.shiftKey) return;
+  if (e.type === 'pointercancel' || dragged || !opt.first || mode === 'color' || e.ctrlKey || e.shiftKey) return;
   const i = pressed, d = G.val[i];
-  if (d && (d !== active || !open(i))) { active = d; return render(); } // gefülltes Feld: diese Ziffer übernehmen
-  enter(active);
+  if (d && (d !== active || !open(i))) { active = lit = d === active ? 0 : d; return render(); } // gefülltes Feld: diese Ziffer übernehmen, nochmal antippen schaltet aus
+  if (active) enter(active);
 }
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 
@@ -637,7 +658,12 @@ $('bPause').onclick = () => setPause(!paused);
 const newDialog = () => { $('newWarn').hidden = !G || G.done || !G.begun; $('dNew').showModal(); };
 $('bNew').onclick = newDialog; $('wNew').onclick = () => { $('dWin').close(); newDialog(); };
 LEVELS.forEach((l, k) => { const b = document.createElement('button'); b.id = 'lvl' + k; b.className = 'lvl'; b.innerHTML = `<b>${l[0]}</b><small>${l[1]}</small>`; b.onclick = () => { $('dNew').close(); store.set('level', k); request(k); }; $('levels').append(b); });
-OPTS.forEach(([k, text]) => { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" id="o-${k}"><span>${text}</span>`; const c = l.firstChild; c.checked = opt[k]; c.onchange = () => { opt[k] = c.checked; active = 0; store.set('opt', opt); render(); }; $('opts').append(l); });
+OPTS.forEach(([k, text]) => { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" id="o-${k}"><span>${text}</span>`; const c = l.firstChild; c.checked = opt[k]; c.onchange = () => { opt[k] = c.checked; if (k === 'first') active = lit = 0; store.set('opt', opt); render(); }; $('opts').append(l); });
+function setTheme(t, init) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!init) delete document.documentElement.dataset.theme;
+  $('theme').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); if (!init) store.set('theme', t);
+}
+$('theme').querySelectorAll('button').forEach(b => { b.onclick = () => setTheme(b.dataset.t); }); setTheme(store.get('theme', 'system'), true);
 $('bMenu').onclick = () => $('dMenu').showModal();
 $('mCheck').onclick = () => { $('dMenu').close(); check(); }; $('mStats').onclick = () => { $('dMenu').close(); showStats(); };
 $('mHelp').onclick = () => { $('dMenu').close(); $('dHelp').showModal(); }; $('mReset').onclick = () => { $('dMenu').close(); $('dReset').showModal(); };
@@ -650,12 +676,12 @@ addEventListener('keydown', e => {
   if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
   if (ctrl && k.toLowerCase() === 'y') { e.preventDefault(); return travel(redo, undo); }
   if (ctrl || e.altKey) return;
-  if (num && num[2] !== '0' && (e.shiftKey || /[1-9]/.test(k))) { e.preventDefault(); const d = +num[2]; if (mode === 'color') { if (d < 7) paintColor(d); } else if (opt.first && !e.shiftKey) { active = active === d ? 0 : d; render(); } else enter(d, e.shiftKey); return; }
+  if (num && num[2] !== '0' && (e.shiftKey || /[1-9]/.test(k))) { e.preventDefault(); const d = +num[2]; if (mode === 'color') { if (d < 7) paintColor(d); } else if (e.shiftKey) enter(d, true); else pick(d); return; }
   const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
   if (step) {
     e.preventDefault(); if (G.done || paused) return;
     const f = sel.length ? sel[sel.length - 1] : 40, i = (Math.floor(f / 9) + step[0] + 9) % 9 * 9 + (f % 9 + step[1] + 9) % 9;
-    if (G.val[i]) lit = G.val[i];
+    if (G.val[i] && !opt.first) lit = G.val[i];
     sel = e.shiftKey ? [...sel.filter(x => x !== i), i] : [i]; if (tip) { tip = null; say(''); } return render();
   }
   if (k === 'Backspace' || k === 'Delete' || k === '0') { e.preventDefault(); clearCells(); }
