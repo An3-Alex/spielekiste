@@ -339,6 +339,7 @@ const PEAS = ['Brummer', 'Rostlaube', 'Donner', 'Keiler', 'Dachs', 'Grolle', 'Am
 const MAPS = ['Wald', 'Wüste', 'Stadt'], LIQ = [['#2f6f9c', '#8cc4e0', 'Das Wasser steigt!'], ['#b98a4a', '#e8cb8f', 'Der Treibsand steigt!'], ['#3f6a66', '#8fb8ae', 'Das Wasser steigt!']];
 let MAP = 0, houses = [], colHouse = new Int16Array(1600);
 const mulberry = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const planks = []; // Stahlstege bleiben stehen, auch wenn daneben etwas explodiert
 const mask = new Uint8Array(W * H), cake = document.createElement('canvas'); cake.width = W; cake.height = H; const cg = cake.getContext('2d');
 const solid = (x, y) => { x |= 0; y |= 0; return x >= 0 && x < W && y >= 0 && y < H && mask[y * W + x] === 1; };
 const RING = Array.from({ length: 14 }, (_, i) => [Math.cos(i / 14 * 6.2832), Math.sin(i / 14 * 6.2832)]);
@@ -347,7 +348,7 @@ function normalAt(x, y, r) { let nx = 0, ny = 0; for (const [a, b] of RING) if (
 function ellipse(cx, cy, rx, ry, v) { for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(H - 1, cy + ry); y++) { const k = Math.sqrt(Math.max(0, 1 - ((y - cy) / ry) ** 2)) * rx; for (let x = Math.max(0, Math.ceil(cx - k)); x <= Math.min(W - 1, cx + k); x++) mask[y * W + x] = v; } }
 function genMap(seed, map) {
   MAP = clamp(map | 0, 0, 2); houses = []; colHouse.fill(-1);
-  const r = mulberry(seed), f = (a, b) => a + r() * (b - a), top = new Float32Array(W); mask.fill(0);
+  const r = mulberry(seed), f = (a, b) => a + r() * (b - a), top = new Float32Array(W); mask.fill(0); planks.length = 0;
   const waves = hs => { const w = hs.map(([a, b, c, d]) => [f(a, b), f(c, d), f(0, 6)]); return x => w.reduce((s, [a, k, p]) => s + a * Math.sin(x * k + p), 0); };
   const h = MAP === 0 ? waves([[115, 160, .0028, .0046], [40, 70, .008, .012], [6, 12, .025, .04]]) : MAP === 1 ? waves([[45, 80, .004, .007], [18, 32, .012, .018]]) : () => 0;
   for (let x = 0; x < W; x++) top[x] = MAP === 0 ? clamp(465 + h(x), 235, 650) : MAP === 1 ? clamp(545 + h(x), 420, 665) : 610;
@@ -399,8 +400,10 @@ function paintMap(seed, r, f) {
 function carve(x, y, r) {
   ellipse(x, y, r, r, 0);
   cg.save(); cg.globalCompositeOperation = 'source-atop'; cg.fillStyle = 'rgba(50,24,14,.55)'; cg.beginPath(); cg.arc(x, y, r + 5, 0, 7); cg.fill(); cg.globalCompositeOperation = 'destination-out'; cg.fillStyle = '#000'; cg.beginPath(); cg.arc(x, y, r, 0, 7); cg.fill(); cg.restore();
+  for (const [px, py, pa] of planks) if (Math.hypot(px - x, py - y) < r + 70) drawPlank(px, py, pa);
 }
-function bridge(x, y, a) {
+function bridge(x, y, a) { planks.push([x, y, a]); drawPlank(x, y, a); }
+function drawPlank(x, y, a) {
   const c = Math.cos(a), s = Math.sin(a), L = 62, B = 7;
   for (let py = Math.max(0, Math.floor(y - L)); py < Math.min(H, y + L); py++) for (let px = Math.max(0, Math.floor(x - L)); px < Math.min(W, x + L); px++) { const u = (px - x) * c + (py - y) * s, v = -(px - x) * s + (py - y) * c; if (Math.abs(u) <= L - 2 && Math.abs(v) <= B) mask[py * W + px] = 1; }
   cg.save(); cg.translate(x, y); cg.rotate(a); cg.fillStyle = '#8b959b'; cg.fillRect(-L + 2, -B, 2 * L - 4, 2 * B); cg.strokeStyle = '#4c555a'; cg.lineWidth = 2; cg.strokeRect(-L + 3, -B + 1, 2 * L - 6, 2 * B - 2); for (let k = -L + 14; k < L - 4; k += 12) { cg.beginPath(); cg.moveTo(k, -B); cg.lineTo(k, B); cg.stroke(); } cg.restore();
@@ -660,7 +663,7 @@ function doAct(m) {
   else if (w.k === 'tele') { if (!fits(x, y) || y > G.water - 20) return; ev('zap', c.x, c.y); c.x = x; c.y = y; c.air = true; c.vx = c.vy = 0; ev('zap', x, y); rest = .6; }
   else if (w.k === 'steg') {
     if (y > G.water - 10 || Math.hypot(x - c.x, y - c.y) > 420 || G.chars.some(o => o.alive && Math.abs(-(o.x - x) * sa + (o.y - y) * ca) < R + 8 && Math.abs((o.x - x) * ca + (o.y - y) * sa) < 62 + R)) return;
-    change(['plank', Math.round(x), Math.round(y), Math.round(a * 100) / 100]); ev('tock', x, y); T.ammo.steg--; return; // der Zug geht weiter
+    change(['plank', Math.round(x), Math.round(y), Math.round(a * 100) / 100]); ev('tock', x, y); T.ammo.steg--; if (T.ammo.steg <= 0) T.wp = 'gran'; return; // der Zug geht weiter
   }
   if (T.ammo[w.k] > 0) T.ammo[w.k]--;
   if (G.phase !== 'aim') return;
@@ -725,8 +728,9 @@ function plan(me) {
   return best;
 }
 function botTurn(dt) {
-  const c = G.chars[G.act], ai = G.ai = G.ai || { t: 0, stage: 'think', moves: 0 }; ai.t += dt; G.ctl.dir = 0;
-  if (G.phase === 'retreat') { const p = G.proj.find(q => Math.hypot(q.x - c.x, q.y - c.y) < 120); if (p && !c.air) { const d = c.x < p.x ? -1 : 1; if (!edge(c, d)) G.ctl.dir = d; } return; }
+  const c = G.chars[G.act], ai = G.ai = G.ai || { t: 0, stage: 'think', moves: 0 }; ai.t += dt; G.ctl.dir = 0; G.ctl.jet = false;
+  if (ai.jt > 0) { ai.jt -= dt; if (c.fuel > 12) { G.ctl.jet = true; G.ctl.dir = ai.dir; return; } ai.jt = 0; } // Jetpack: über Lücken und auf Kanten
+  if (G.phase === 'retreat') { const p = G.proj.find(q => Math.hypot(q.x - c.x, q.y - c.y) < 120); if (p && !c.air) { const d = c.x < p.x ? -1 : 1; if (!edge(c, d)) G.ctl.dir = d; else if (c.fuel > 70 && landAhead(c, d)) { ai.dir = d; ai.jt = .6; } } return; }
   if (c.air) return;
   const box = ai.moves === 0 && G.crates.find(b => !b.air && Math.abs(b.x - c.x) < 170 && Math.abs(b.y - c.y) < 60);
   if (ai.stage === 'think' && ai.t > .6 && box && c.fuel > 60) { ai.moves = 1; ai.dir = Math.sign(box.x - c.x) || 1; ai.stage = 'walk'; ai.t = -.8; return; } // Abwurf holen
@@ -737,8 +741,10 @@ function botTurn(dt) {
     else { const T = G.teams[G.cur]; if (T.ammo.tele && Math.random() < .7) { const [x, y] = spot(50); doAct({ a: 'fire', w: 'tele', g: c.ang, x, y }); if (G.phase === 'aim') doAct({ a: 'fire', w: 'skip', g: c.ang }); } else { const q = ai.plan; doAct(q ? { a: 'fire', ...q } : { a: 'fire', w: 'skip', g: c.ang }); } }
   } else if (ai.stage === 'walk') {
     if (ai.t > 1.8) { ai.stage = 'think'; ai.t = .5; return; }
-    if (edge(c, ai.dir)) ai.dir *= -1; else G.ctl.dir = ai.dir;
-    if (ai.x !== undefined && Math.abs(ai.x - c.x) < .2 && ai.t > .3 && Math.random() < .12) jump(c, ai.dir); ai.x = c.x;
+    const keen = [.35, .65, .9][set.lvl];
+    if (edge(c, ai.dir)) { const far = landAhead(c, ai.dir); if (far && c.fuel > 40 + far * .9 && Math.random() < keen) { ai.jt = clamp(far / 150, .45, 1.3); ai.t = Math.min(ai.t, .6); } else ai.dir *= -1; }
+    else G.ctl.dir = ai.dir;
+    if (ai.x !== undefined && Math.abs(ai.x - c.x) < .2 && ai.t > .3) { if (c.fuel > 60 && Math.random() < keen * .5) ai.jt = .55; else if (Math.random() < .12) jump(c, ai.dir); } ai.x = c.x;
   } else if (ai.stage === 'aim') {
     const q = ai.plan; c.ang = turn(c.ang, q.g, 3.2 * dt); c.face = Math.cos(c.ang) >= 0 ? 1 : -1;
     if (Math.abs(wrapA(c.ang - q.g)) < .02 && ai.t > .5) {
@@ -746,6 +752,10 @@ function botTurn(dt) {
       const s = G.shots; doAct({ a: 'fire', ...q }); if (G && G.phase === 'aim' && G.shots > s) { ai.stage = 'think'; ai.t = .4; const e = plan(c); if (!e || e.w !== 'mg') { ai.stage = 'aim'; ai.t = .2; } else { ai.plan = e; ai.stage = 'aim'; ai.t = .2; } } else if (G && G.phase === 'aim') doAct({ a: 'fire', w: 'skip', g: c.ang });
     }
   }
+}
+function landAhead(c, d) { // fester Boden jenseits einer Lücke? gibt die Entfernung zurück
+  for (let k = 40; k <= 240; k += 8) { const x = c.x + d * k; if (x < 30 || x > W - 30) return 0; for (let y = c.y - 90; y < Math.min(c.y + 60, G.water - 15); y += 4) if (solid(x, y) && !solid(x, y - 22)) return k; }
+  return 0;
 }
 function edge(c, d) { // Abgrund voraus?
   const x = c.x + d * 16; if (x < 30 || x > W - 30) return true;
@@ -1087,7 +1097,7 @@ addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') re
 addEventListener('blur', () => { keys.clear(); touchJet = false; touchDir = 0; charging = false; pow = 0; });
 const toWorld = (x, y) => [(x - innerWidth / 2) / cam.z + cam.x, (y - innerHeight / 2) / cam.z + cam.y], pts = new Map(); let pinch = 0;
 function aimAt(x, y) { const v = V(), c = v && v.chars[v.act]; if (!c || !myTurn()) return; const [wx, wy] = toWorld(x, y); if (Math.hypot(wx - c.x, wy - c.y) > 6) aimA = Math.atan2(wy - c.y, wx - c.x); }
-function placeAt(x, y) { if (playing() && myTurn() && WP[curWp()].target && V().phase !== 'retreat') { const [wx, wy] = toWorld(x, y); fire({ x: Math.round(wx), y: Math.round(wy) }); return true; } return false; }
+function placeAt(x, y) { if (playing() && myTurn() && WP[curWp()].target && V().phase !== 'retreat') { const [wx, wy] = toWorld(x, y), k = curWp(); fire({ x: Math.round(wx), y: Math.round(wy) }); if (k === 'steg') { mouseAim = false; if (role === 'client') wpWant = null; } return true; } return false; }
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); audio(); document.body.classList.toggle('touch', e.pointerType !== 'mouse');
   try { cv.setPointerCapture(e.pointerId); } catch { /* egal */ }
