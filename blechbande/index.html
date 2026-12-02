@@ -89,6 +89,135 @@
 
 <script>
 'use strict';
+/* ========== Klänge: alles live erzeugt, keine Dateien ========== */
+const SFX = (() => {
+  let ctx = null, out = null, nb = null, rev = null; const S = { off: false }, loops = {}, last = {};
+  const init = () => {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .25;
+    out = ctx.createGain(); out.gain.value = .85; out.connect(comp); comp.connect(ctx.destination);
+    const n = ctx.sampleRate * 2 | 0; nb = ctx.createBuffer(1, n, ctx.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const rl = ctx.sampleRate * 1.8 | 0, ir = ctx.createBuffer(2, rl, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < rl; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2); }
+    rev = ctx.createConvolver(); rev.buffer = ir; const rg = ctx.createGain(); rg.gain.value = .32; rev.connect(rg); rg.connect(out);
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  };
+  ['pointerdown', 'keydown', 'touchstart'].forEach(e => addEventListener(e, init, { capture: true, passive: true }));
+  const ok = () => ctx && !S.off && ctx.state === 'running';
+  const r = (a, b) => a + Math.random() * (b - a), N = n => 440 * Math.pow(2, (n - 69) / 12);
+  const env = (p, t, a, peak, dec) => { p.setValueAtTime(.0001, t); p.exponentialRampToValueAtTime(peak, t + a); p.exponentialRampToValueAtTime(.0001, t + a + dec); };
+  const send = (g, w) => { if (w && rev) { const x = ctx.createGain(); x.gain.value = w; g.connect(x); x.connect(rev); } };
+  function osc(type, f, t, len, peak, o = {}) {
+    const s = ctx.createOscillator(), g = ctx.createGain(), a = o.a || .004; s.type = type; s.frequency.setValueAtTime(f, t);
+    if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + (o.glide || len)); if (o.det) s.detune.value = o.det;
+    env(g.gain, t, a, peak, len); let tail = s;
+    if (o.lp) { const f1 = ctx.createBiquadFilter(); f1.type = 'lowpass'; f1.frequency.setValueAtTime(o.lp, t); if (o.lp2) f1.frequency.exponentialRampToValueAtTime(o.lp2, t + len); s.connect(f1); tail = f1; }
+    tail.connect(g); g.connect(out); send(g, o.wet); s.start(t); s.stop(t + a + len + .05); return s;
+  }
+  function noise(t, len, peak, o = {}) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), a = o.a || .003; s.buffer = nb; s.loop = true;
+    f.type = o.type || 'lowpass'; f.frequency.setValueAtTime(o.f || 2000, t); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + (o.glide || len)); f.Q.value = o.q || .8;
+    env(g.gain, t, a, peak, len); s.connect(f); f.connect(g); g.connect(out); send(g, o.wet); s.start(t, r(0, 1.5)); s.stop(t + a + len + .05); return s;
+  }
+  function bell(f, t, len = .9, peak = .14, wet = .35) {
+    const c = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+    c.frequency.value = f; m.frequency.value = f * 3.5; mg.gain.setValueAtTime(f * 1.8, t); mg.gain.exponentialRampToValueAtTime(f * .03, t + len * .8);
+    m.connect(mg); mg.connect(c.frequency); env(g.gain, t, .003, peak, len); c.connect(g); g.connect(out); send(g, wet);
+    c.start(t); m.start(t); c.stop(t + len + .1); m.stop(t + len + .1);
+    osc('sine', f * 2, t, len * .5, peak * .25);
+  }
+  function brass(f, t, len, peak = .1) {
+    for (const det of [-7, 7]) {
+      const s = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.type = 'sawtooth'; s.frequency.value = f; s.detune.value = det;
+      fl.type = 'lowpass'; fl.Q.value = 2; fl.frequency.setValueAtTime(f * 1.2, t); fl.frequency.exponentialRampToValueAtTime(f * 6, t + .05); fl.frequency.exponentialRampToValueAtTime(f * 2.5, t + len);
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + .03); g.gain.setValueAtTime(peak * .8, t + len * .7); g.gain.exponentialRampToValueAtTime(.0001, t + len + .15);
+      s.connect(fl); fl.connect(g); g.connect(out); send(g, .3); s.start(t); s.stop(t + len + .2);
+    }
+  }
+  const snap = (t, v = 1) => { noise(t, .05, .55 * v, { type: 'bandpass', f: r(1500, 2200), f2: 800, q: .9 }); osc('sine', 170, t, .06, .26 * v, { f2: 80 }); };
+  const scale = [0, 2, 4, 5, 7, 9, 11], deg = k => 12 * Math.floor(k / 7) + scale[((k % 7) + 7) % 7];
+  const api = {
+    /* Bedienung */
+    click(t, f = 1400) { osc('triangle', f, t, .04, .2, { f2: f * .6 }); noise(t, .018, .07, { type: 'highpass', f: 3500 }); },
+    tick(t) { osc('sine', 2300, t, .03, .13, { f2: 1800 }); noise(t, .015, .09, { type: 'highpass', f: 5000 }); },
+    pop(t) { osc('sine', 480, t, .09, .22, { f2: 900, glide: .04 }); osc('triangle', 1300, t, .04, .05); },
+    erase(t) { noise(t, .1, .26, { type: 'bandpass', f: 3200, f2: 1100, q: 2, a: .01 }); },
+    scratch(t) { noise(t, .045, .24, { type: 'bandpass', f: 2600, f2: 4200, q: 3 }); noise(t + .07, .05, .24, { type: 'bandpass', f: 2400, f2: 4000, q: 3 }); },
+    err(t) { osc('square', 196, t, .1, .05, { f2: 185, lp: 1200 }); osc('square', 139, t + .1, .2, .06, { f2: 131, lp: 900 }); },
+    chime(t) { bell(N(84), t, .7, .09); bell(N(91), t + .09, .9, .07); },
+    unit(t) { [76, 79, 84].forEach((n, i) => bell(N(n), t + i * .065, .55, .07)); },
+    /* Karten */
+    card(t) { snap(t); },
+    slide(t) { noise(t, .1, .1, { type: 'bandpass', f: 1100, f2: 3200, q: 1.2, a: .03 }); snap(t + .09, .6); },
+    flip(t) { noise(t, .035, .3, { type: 'highpass', f: 2600 }); noise(t + .03, .05, .22, { type: 'bandpass', f: 1500, q: 1 }); },
+    found(t, k = 1) { snap(t); bell(N(72 + deg(Math.max(0, k - 1))), t + .025, .6, .12, .25); },
+    shuffle(t) { for (let i = 0; i < 16; i++) noise(t + i * .035 + r(0, .012), .028, r(.07, .15), { type: 'bandpass', f: r(1400, 3400), q: 1.4 }); snap(t + .62, .8); },
+    undo(t) { noise(t, .1, .2, { type: 'bandpass', f: 3000, f2: 1000, q: 1.2, a: .02 }); osc('sine', 620, t, .08, .1, { f2: 420 }); },
+    /* Panzer */
+    shot(t) { noise(t, .4, .55, { f: 3500, f2: 180, wet: .2 }); osc('sine', 120, t, .28, .55, { f2: 38 }); osc('square', 240, t, .05, .07, { f2: 90, lp: 1500 }); },
+    tinShot(t) { noise(t, .13, .4, { f: 4200, f2: 500 }); osc('triangle', 320, t, .08, .16, { f2: 90 }); osc('square', r(1400, 1700), t, .04, .015); },
+    tink(t) { const f = r(1900, 2500); osc('triangle', f, t, .07, .11, { f2: f * .8 }); noise(t, .02, .08, { type: 'highpass', f: 4000 }); },
+    tock(t) { osc('sine', 230, t, .07, .26, { f2: 120 }); noise(t, .03, .08, { type: 'bandpass', f: 900, q: 2 }); },
+    hurt(t, v = 1) {
+      for (const f of [410, 627, 993, 1340]) osc('square', f * r(.94, 1.06), t, .22 * v, .03 * v, { f2: f * .85, lp: 3000 });
+      noise(t, .13, .22 * v, { type: 'bandpass', f: 1500, q: 2 }); osc('sine', 130, t, .16, .26 * v, { f2: 60 });
+    },
+    crate(t) { for (let i = 0; i < 5; i++) noise(t + i * .028 + r(0, .01), .05, r(.1, .2), { type: 'bandpass', f: r(500, 1300), q: 3 }); osc('sine', 150, t, .12, .25, { f2: 70 }); },
+    shield(t) { osc('sine', 1200, t, .3, .15, { f2: 1900 }); osc('sine', 1810, t, .3, .1, { f2: 2420 }); osc('triangle', 600, t, .12, .04, { f2: 900 }); },
+    boom(t, sz = 1) {
+      sz = Math.max(.2, Math.min(1.6, sz)); const big = Math.min(1, sz);
+      noise(t, .07, .55 * big, { type: 'highpass', f: 1200 });
+      noise(t, .4 + sz * 1.1, .75, { f: 1500 + 1500 * big, f2: 110, glide: .25 + sz * .8, a: .005, wet: .35 });
+      osc('sine', 80, t, .3 + sz * .8, .75, { f2: 26 });
+      osc('triangle', 160, t, .15 + sz * .2, .3 * big, { f2: 40 });
+      if (sz > .6) noise(t + .05, sz * 1.6, .32, { f: 420, f2: 60, a: .1, wet: .5 });
+      for (let i = 0; i < sz * 9; i++) noise(t + .08 + r(0, sz * .9), .025, r(.04, .11), { type: 'bandpass', f: r(1500, 4200), q: 3 });
+      if (sz >= 1.3) { osc('sine', 52, t, 3.4, .6, { f2: 18, a: .02 }); noise(t + .1, 3.2, .45, { f: 900, f2: 60, a: .3, wet: .6 }); osc('sawtooth', 70, t, 2.5, .08, { f2: 22, lp: 300 }); }
+    },
+    laser(t) { osc('sawtooth', 1900, t, .55, .18, { f2: 220, lp: 5000, lp2: 900 }); osc('square', 1930, t, .55, .08, { f2: 230, lp: 4000 }); noise(t, .35, .16, { type: 'bandpass', f: 3000, f2: 800, q: 4 }); },
+    zap(t) { osc('sawtooth', 700, t, .22, .16, { f2: 1600, lp: 4000 }); noise(t, .16, .16, { type: 'bandpass', f: 3200, q: 6 }); },
+    suck(t) { osc('sawtooth', 55, t, 2.2, .09, { f2: 200, a: .4, lp: 700 }); noise(t, 2.2, .16, { type: 'bandpass', f: 180, f2: 2200, q: 5, a: .5, wet: .35 }); },
+    splash(t) { noise(t, .5, .32, { f: 4500, f2: 350, wet: .3 }); for (let i = 0; i < 6; i++) { const f = r(380, 900); osc('sine', f, t + r(.05, .45), .06, .07, { f2: f * 1.9 }); } },
+    swing(t) { noise(t, .16, .2, { type: 'bandpass', f: 450, f2: 2600, q: 2, a: .07 }); osc('sine', 160, t + .13, .12, .22, { f2: 75 }); },
+    puff(t) { noise(t, .2, .4, { type: 'bandpass', f: 600, f2: 1700, q: 1, a: .01 }); osc('sine', 190, t, .13, .2, { f2: 330 }); },
+    whistle(t) { osc('sine', 1650, t, .95, .12, { f2: 300 }); osc('triangle', 1662, t, .95, .05, { f2: 304 }); },
+    rumble(t) { noise(t, .9, .26, { f: 320, f2: 140, a: .15, wet: .3 }); osc('triangle', 55, t, .8, .14, { f2: 72, a: .1 }); },
+    pickup(t) { [72, 76, 79, 84].forEach((n, i) => { osc('triangle', N(n), t + i * .05, .1, .11); osc('sine', N(n + 12), t + i * .05, .08, .04); }); },
+    nuke(t) { this.boom(t, 1.5); },
+    gone(t) { this.boom(t, .5); osc('sawtooth', 220, t, .5, .05, { f2: 55, lp: 900 }); },
+    /* Gewonnen */
+    win(t, kind = 'fanfare') {
+      if (kind === 'fanfare') {
+        [[67, 0, .12], [72, .13, .12], [76, .26, .12], [79, .39, .3], [76, .72, .12], [79, .85, .9]].forEach(([n, d, l]) => brass(N(n), t + d, l));
+        [60, 64, 67].forEach(n => brass(N(n), t + .85, .9, .05)); noise(t + .85, .9, .06, { type: 'highpass', f: 7000, a: .02, wet: .3 });
+      } else if (kind === 'bells') {
+        [72, 76, 79, 84, 88, 91, 96].forEach((n, i) => bell(N(n), t + i * .09, 1.1, .1));
+        [72, 76, 79, 84].forEach(n => bell(N(n), t + .75, 1.8, .07, .5));
+      } else {
+        [57, 60, 64, 71].forEach((n, i) => bell(N(n), t + i * .16, 1.2, .09, .45));
+        [69, 72, 76, 81].forEach(n => bell(N(n), t + .8, 2.2, .07, .6)); osc('sine', N(45), t + .8, 2.2, .12, { a: .05 });
+      }
+    }
+  };
+  for (const k of Object.keys(api)) S[k] = (...a) => {
+    if (!ok()) return; const now = performance.now(); if (now - (last[k] || 0) < 28) return; last[k] = now;
+    try { api[k](ctx.currentTime + .005, ...a); } catch { /* Ton ist Nebensache */ }
+  };
+  /* Dauerklang, z. B. Jetpack: an/aus */
+  S.loop = (name, on) => {
+    on = on && ok(); const L = loops[name];
+    if (on && !L) {
+      const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), og = ctx.createGain();
+      s.buffer = nb; s.loop = true; f.type = 'bandpass'; f.frequency.value = 850; f.Q.value = .7; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .08);
+      o.type = 'triangle'; o.frequency.value = 62; og.gain.value = .07; o.connect(og); og.connect(g);
+      s.connect(f); f.connect(g); g.connect(out); s.start(t, r(0, 1.5)); o.start(t); loops[name] = { s, o, g, f };
+    } else if (on && L) L.f.frequency.value = 800 + Math.random() * 150;
+    else if (!on && L) { const t = ctx.currentTime; L.g.gain.cancelScheduledValues(t); L.g.gain.setValueAtTime(L.g.gain.value, t); L.g.gain.exponentialRampToValueAtTime(.0001, t + .12); L.s.stop(t + .15); L.o.stop(t + .15); delete loops[name]; }
+  };
+  S.unlock = init;
+  return S;
+})();
 /* ========== Raum: steckt in der Datei. Wer dieselbe Datei hat, landet im selben Raum. ========== */
 const ROOM = '90a81a79d4d189f100e92f38', SECRET = '95b95532dbc71a40f15c9382dd58a7dc3b3380e6fe54fe68b9d05740c5da674c', VERSION = 3;
 const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
@@ -714,8 +843,8 @@ function feedInput() {
 }
 
 /* ========== Ton ========== */
-let ac = null, muted = store.get('mute', '0') === '1';
-function audio() { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { /* kein Ton */ } if (ac && ac.state === 'suspended') ac.resume(); }
+let ac = null, muted = store.get('mute', '0') === '1'; SFX.off = muted;
+function audio() { SFX.unlock(); }
 function tone(f1, f2, len, vol, type = 'square') {
   if (!ac || muted || ac.state !== 'running') return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + len);
@@ -735,15 +864,15 @@ function spray(x, y, n, colors, v, size) { for (let i = 0; i < n && parts.length
 function playEvent(e) {
   if (!Array.isArray(e)) return;
   const k = e[0], x = num(e[1], 0, W), y = num(e[2], 0, H);
-  if (k === 'shot') { spray(x, y, 5, ['#fff3c0', '#ffb347'], 90, 3); tone(320, 110, .09, .05); }
-  else if (k === 'tick') { spray(x, y, 3, ['#ffe9a8'], 90, 2); tone(900, 700, .04, .025, 'triangle'); }
+  if (k === 'shot') { spray(x, y, 5, ['#fff3c0', '#ffb347'], 90, 3); SFX.tinShot(); }
+  else if (k === 'tick') { spray(x, y, 3, ['#ffe9a8'], 90, 2); SFX.tink(); }
   else if (k === 'spark') spray(x, y, 7, ['#ffe9a8', '#ff9f43'], 130, 3);
-  else if (k === 'ping') { rings.push({ x, y, age: 0, c: '#59c8ff' }); tone(700, 1200, .1, .05, 'triangle'); }
-  else if (k === 'hurt') { spray(x, y, 14, ['#ffdd66', '#ff7a3d', '#cfd6da'], 190, 4); shake = Math.max(shake, 4); tone(170, 60, .16, .09); }
-  else if (k === 'crate') { spray(x, y, 16, ['#c99b5f', '#a87a42', '#e2bf8a'], 150, 6); noise(.15, .12); }
-  else if (k === 'boom') { const c = COLORS[num(e[3], 0, 3)]; spray(x, y, 46, [c, '#ffdd66', '#ff7a3d', '#8f9aa1'], 270, 7); rings.push({ x, y, age: 0, c: '#ffdd66' }); shake = 11; noise(.5, .28); tone(120, 35, .4, .14, 'sawtooth'); gg.fillStyle = 'rgba(30,20,12,.42)'; for (let i = 0; i < 9; i++) { gg.beginPath(); gg.arc(x + rnd(-16, 16), y + rnd(-16, 16), rnd(5, 14), 0, 7); gg.fill(); } }
-  else if (k === 'pick' && PUPS[e[3]]) { floats.push({ x, y: y - 18, age: 0, s: PUPS[e[3]][0], c: PUPS[e[3]][1] }); rings.push({ x, y, age: 0, c: PUPS[e[3]][1] }); tone(500, 1000, .14, .06, 'triangle'); }
-  else if (k === 'win') { tone(520, 1040, .35, .07, 'triangle'); const c = COLORS[num(e[3], 0, 3)]; for (let i = 0; i < 5; i++) spray(rnd(W * .2, W * .8), rnd(H * .2, H * .5), 22, [c, '#fff', '#ffdd66'], 230, 5); }
+  else if (k === 'ping') { rings.push({ x, y, age: 0, c: '#59c8ff' }); SFX.shield(); }
+  else if (k === 'hurt') { spray(x, y, 14, ['#ffdd66', '#ff7a3d', '#cfd6da'], 190, 4); shake = Math.max(shake, 4); SFX.hurt(.6); }
+  else if (k === 'crate') { spray(x, y, 16, ['#c99b5f', '#a87a42', '#e2bf8a'], 150, 6); SFX.crate(); }
+  else if (k === 'boom') { const c = COLORS[num(e[3], 0, 3)]; spray(x, y, 46, [c, '#ffdd66', '#ff7a3d', '#8f9aa1'], 270, 7); rings.push({ x, y, age: 0, c: '#ffdd66' }); shake = 11; SFX.boom(.75); gg.fillStyle = 'rgba(30,20,12,.42)'; for (let i = 0; i < 9; i++) { gg.beginPath(); gg.arc(x + rnd(-16, 16), y + rnd(-16, 16), rnd(5, 14), 0, 7); gg.fill(); } }
+  else if (k === 'pick' && PUPS[e[3]]) { floats.push({ x, y: y - 18, age: 0, s: PUPS[e[3]][0], c: PUPS[e[3]][1] }); rings.push({ x, y, age: 0, c: PUPS[e[3]][1] }); SFX.pickup(); }
+  else if (k === 'win') { SFX.win('fanfare'); const c = COLORS[num(e[3], 0, 3)]; for (let i = 0; i < 5; i++) spray(rnd(W * .2, W * .8), rnd(H * .2, H * .5), 22, [c, '#fff', '#ffdd66'], 230, 5); }
 }
 let curMap = [];
 const hash = i => { const q = Math.sin(i * 127.1 + 311.7) * 43758.5453; return q - Math.floor(q); };
@@ -918,7 +1047,7 @@ $('bLeave').onclick = () => { if (role === 'local' || role === 'duo') showMenu()
 $('fMake').onsubmit = e => { e.preventDefault(); if (role === 'browse') makeRoom($('rName').value, $('rPw').value); $('rPw').value = ''; };
 $('fPw').onsubmit = e => { e.preventDefault(); const pw = $('jPw').value; $('jPw').value = ''; if (role === 'browse' && pw) { if (rooms.has(pending)) joinRoom(pending, pw); else backToRooms('Der Raum ist zu.'); } };
 $('bQuit').onclick = showMenu; $('bResume').onclick = togglePause;
-$('bSound').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; };
+$('bSound').onclick = () => { muted = !muted; SFX.off = muted; store.set('mute', muted ? '1' : '0'); $('bSound').textContent = muted ? 'Ton an' : 'Ton aus'; };
 for (const [id, k] of [['oBots', 'bots'], ['oLvl', 'lvl'], ['oWins', 'wins']]) $(id).onchange = () => { set[k] = +$(id).value; if (role === 'host') sendLobby(); else drawLobby(); };
 const NAMES = ['Rostrudi', 'Kettenkarl', 'Bolzenbert', 'Panzerpia', 'Schrotti', 'Wumme', 'Kanonkurt', 'Dellendora', 'Grollgreta', 'Ölkanne', 'Nietenina', 'Krawalli', 'Brummbär', 'Zündzora', 'Pulverpaul', 'Schraubi', 'Turmtoni', 'Donnerdieter', 'Knallkarla', 'Rußrita', 'Kolbenkalle', 'Auspuffanni', 'Blechbruno', 'Hupenheidi'], randomName = () => NAMES[Math.floor(Math.random() * NAMES.length)];
 { const n = store.get('name', ''); $('name').value = n && !/^Spieler \d+$/.test(n) ? n : randomName(); } // alte Standardnamen ersetzen
