@@ -1237,7 +1237,7 @@ function playEvent(e) {
   if (k === 'gust') { spray(x, y, 26, ['#ffffff', '#dbe8ef'], 320, 4); SFX.swing(); return; }
   if (k === 'quake') { shake = Math.max(shake, 26); SFX.rumble(); SFX.boom(.5); buzz(140); return; }
   if (k === 'bolt') { beams.push({ x, y, x2: num(e[3], -400, W + 400), y2: num(e[4], -400, H + 100), age: 0, bolt: true }); SFX.zap(); flash = Math.max(flash, .25); return; }
-  if (k === 'frost') { spray(x, y, 30, ['#bfeaff', '#ffffff', '#7fd0ff'], 200, 5); SFX.clang(); return; }
+  if (k === 'frost') { spray(x, y, 30, ['#bfeaff', '#ffffff', '#7fd0ff'], 200, 5); SFX.shield(); SFX.tink(); return; }
   if (k === 'boom') { const r = num(e[3], 5, 260); bang(x, y, r); }
   else if (k === 'nuke') {
     flash = 1; shake = 46; cam.out = performance.now() + 4200; emit.push({ x, y, t: 0, dur: 3.6 });
@@ -1455,7 +1455,7 @@ function tick() {
   const now = performance.now(), el = Math.min(.25, (now - lastTick) / 1000); acc = Math.min(.25, acc + el); lastTick = now; feedInput(el);
   const paused = role === 'local' && !$('sPause').hidden;
   while (acc >= STEP) { acc -= STEP; if (G && !paused) step(STEP); }
-  if (G && G.ev.length) { if (role === 'host') sendAll({ k: 'ev', e: G.ev }); G.ev.forEach(e => { if (e[0] !== 'hole' && e[0] !== 'plank') playEvent(e); }); G.ev = []; }
+  if (G && G.ev.length) { if (role === 'host') sendAll({ k: 'ev', e: G.ev }); const evs = G.ev; G.ev = []; evs.forEach(e => { if (e[0] !== 'hole' && e[0] !== 'plank') try { playEvent(e); } catch (x) { console.warn(x); } }); }
   if (now - snapT > 31) { snapT = now; sendSnap(); }
   Relay.pump(now);
 }
