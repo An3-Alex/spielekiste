@@ -36,7 +36,11 @@
   .row { display: flex; flex-wrap: wrap; gap: 8px; } .row button { flex: 1; }
   #list { display: flex; flex-direction: column; gap: 6px; } #list .chip { font-size: 15px; padding: 7px 11px; background: #24333d; }
   #status, #roomStatus { min-height: 1.4em; color: var(--accent); }
-  #rooms { display: flex; flex-direction: column; gap: 6px; } #rooms button { display: flex; align-items: center; gap: 10px; text-align: left; } #rooms b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rooms span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  #rooms { max-height: min(46vh, 360px); overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .rtab { width: 100%; border-collapse: collapse; font-size: 15px; } .rtab th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 7px 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .rtab td { padding: 9px 10px; border-top: 1px solid var(--line); } .rtab td:first-child { max-width: 0; width: 56%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .rtab tr:not(.off) { cursor: pointer; } .rtab tr:not(.off):hover td, .rtab tr:focus td { background: rgba(255, 255, 255, .1); } .rtab tr.off { opacity: .5; } .rtab .lock { width: 16px; height: 16px; vertical-align: middle; }
+  #rooms > p { padding: 10px; margin: 0; } .rsearch { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; } .rsearch input { flex: 1; width: auto; } #rCount { color: var(--muted); font-size: 13px; white-space: nowrap; } #rooms button { display: flex; align-items: center; gap: 10px; text-align: left; } #rooms b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rooms span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
   .lock { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; } form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
 </style>
 <style>
@@ -66,7 +70,7 @@
 <div class="screen" id="sRooms" hidden><div class="box">
   <h2 id="roomsTitle">Räume</h2><p id="roomStatus" role="status"></p>
 
-  <div id="pList"><div id="rooms"></div><div class="row" style="margin-top:12px"><button id="bMake" class="primary">Raum erstellen</button><button id="bRoomsBack">Zurück</button></div></div>
+  <div id="pList"><div class="rsearch"><input id="rSearch" type="search" placeholder="Raum suchen" autocomplete="off" aria-label="Raum suchen"><span id="rCount"></span></div><div id="rooms"></div><div class="row" style="margin-top:12px"><button id="bMake" class="primary">Raum erstellen</button><button id="bRoomsBack">Zurück</button></div></div>
   <form id="fMake" hidden><label>Name <input id="rName" maxlength="20" autocomplete="off"></label><label>Passwort <input id="rPw" type="password" maxlength="40" autocomplete="new-password" placeholder="optional"></label><div class="row"><button class="primary">Erstellen</button><button type="button" id="bMakeNo">Abbrechen</button></div></form>
   <form id="fPw" hidden><label>Passwort <input id="jPw" type="password" maxlength="40" autocomplete="off"></label><div class="row"><button class="primary">Beitreten</button><button type="button" id="bPwNo">Abbrechen</button></div></form>
 </div></div>
@@ -644,16 +648,24 @@ function showRooms(part = 'list') {
 }
 let roomsKey = '';
 function drawRooms() {
-  const l = [...rooms].sort((a, b) => a[1].name.localeCompare(b[1].name)), ready = brokers.some(b => b.ready), key = JSON.stringify([l.map(([i, r]) => [i, r.name, r.n, r.pw, r.run]), role, ready]);
+  const q = ($('rSearch').value || '').trim().toLowerCase(), all = [...rooms].sort((a, b) => a[1].name.localeCompare(b[1].name)), l = all.filter(([, r]) => !q || r.name.toLowerCase().includes(q)), ready = brokers.some(b => b.ready);
+  const key = JSON.stringify([l.map(([i, r]) => [i, r.name, r.n, r.pw, r.run]), role, ready, q, all.length]);
   if (key === roomsKey && $('rooms').childNodes.length) return; roomsKey = key; const box = $('rooms'); box.replaceChildren();
-  for (const [id, r] of l) {
-    const b = document.createElement('button'), n = document.createElement('b'), c = document.createElement('span'); n.textContent = r.name; c.textContent = (r.run ? 'läuft, ' : '') + r.n + '/4'; b.append(n);
-    if (r.pw) { const s = document.createElement('div'); s.innerHTML = '<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="Passwort"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>'; b.append(s.firstChild); }
-    b.append(c); b.disabled = r.n >= 4 || role !== 'browse'; b.onclick = () => joinRoom(id); box.append(b);
-  }
-  if (!l.length) { const p = document.createElement('p'); p.textContent = ready ? 'Noch kein Raum offen.' : 'Verbinde …'; box.append(p); }
+  $('rCount').textContent = all.length ? (q ? `${l.length} von ${all.length}` : `${all.length} ${all.length === 1 ? 'Raum' : 'Räume'}`) : '';
+  if (l.length) {
+    const tb = document.createElement('table'), body = document.createElement('tbody'); tb.className = 'rtab'; tb.innerHTML = '<thead><tr><th>Raum</th><th>Spieler</th><th>Status</th><th></th></tr></thead>';
+    for (const [id, r] of l) {
+      const tr = document.createElement('tr'), can = r.n < 4 && role === 'browse', cells = [r.name, r.n + '/4', r.run ? 'läuft' : 'wartet', ''];
+      for (const t of cells) { const td = document.createElement('td'); td.textContent = t; tr.append(td); }
+      if (r.pw) tr.lastChild.innerHTML = '<svg class="lock" viewBox="0 0 24 24" role="img" aria-label="Passwort"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+      tr.title = r.name; if (!can) tr.className = 'off'; else { tr.tabIndex = 0; tr.onclick = () => joinRoom(id); tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); joinRoom(id); } }; }
+      body.append(tr);
+    }
+    tb.append(body); box.append(tb);
+  } else { const p = document.createElement('p'); p.textContent = !ready ? 'Verbinde …' : q && all.length ? 'Kein Raum mit diesem Namen.' : 'Noch kein Raum offen.'; box.append(p); }
   $('bMake').disabled = role !== 'browse' || !ready;
 }
+$('rSearch').oninput = () => drawRooms();
 function newPc() { return new RTCPeerConnection({ iceServers: [] }); } // nur direkte Verbindung im selben Netz
 function gathered(pc) { return new Promise(res => { if (pc.iceGatheringState === 'complete') return res(); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') res(); }); setTimeout(res, 2000); }); }
 const parse = d => { if (typeof d !== 'string' || d.length > 30000) return null; try { const m = JSON.parse(d); return m && typeof m === 'object' ? m : null; } catch { return null; } };
