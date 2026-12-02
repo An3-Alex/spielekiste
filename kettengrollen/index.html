@@ -99,8 +99,8 @@
   <div class="row"><button id="bStart" class="primary">Start</button><button id="bLeave">Zurück</button></div>
 </div></div>
 <div class="screen" id="sPause" hidden><div class="box"><h2>Menü</h2>
-  <p class="pc">A/D fahren, Enter Düse, Maus zielen, halten und loslassen schießt, Q/E Waffe</p>
-  <p class="mob">Irgendwo ziehen zielt, Feuer halten und loslassen schießt, wegziehen bricht ab. Zwei Finger verschieben und zoomen.</p>
+  <p class="pc">A/D fahren, Enter springt, halten ist Jetpack, Maus zielen, halten und loslassen schießt, Q/E Waffe</p>
+  <p class="mob">Irgendwo ziehen zielt, Düse halten ist Jetpack, Feuer halten und loslassen schießt, wegziehen bricht ab. Zwei Finger verschieben und zoomen.</p>
   <div class="row"><button id="bResume" class="primary">Weiter</button><button id="bSound"></button><button id="bQuit">Spiel verlassen</button></div></div></div>
 
 <script>
@@ -340,6 +340,11 @@ function step(dt) {
   else if (G.phase === 'aim' || G.phase === 'retreat') {
     G.timer -= dt; if (T.bot) botTurn(dt);
     if (G && a && a.alive && a.hp > 0 && G.ctl.dir && !a.air && a.fuel > 0) walk(a, G.ctl.dir, dt);
+    if (G && a) a.jet = !!(G.ctl.jet && a.alive && a.hp > 0 && a.fuel > 0 && G.phase !== 'ready');
+    if (G && a && a.jet) { // Jetpack: schiebt nach oben, Richtung lenkt
+      a.air = true; a.still = a.stuck = 0; a.vy = Math.max(-250, a.vy - 1000 * dt); a.vx = clamp(a.vx + (G.ctl.dir || 0) * 420 * dt - a.vx * (G.ctl.dir ? 0 : 1.5) * dt, -170, 170); a.fuel = Math.max(0, a.fuel - 75 * dt);
+      if (G.ctl.dir) { a.face = G.ctl.dir; if (Math.sign(Math.cos(a.ang)) !== a.face) a.ang = Math.PI - a.ang; }
+    }
     if (G.timer <= 0 || !a || !a.alive || a.hp <= 0) endTurn();
   }
   physics(dt);
@@ -560,11 +565,13 @@ function rate(x, y, r, dmg, me) {
   return s;
 }
 function plan(me) {
-  const T = G.teams[G.cur]; let best = { s: 4 };
-  const put = o => { if (o.s + Math.random() * 3 > best.s) best = o; };
+  const lv = set.lvl, T = { ...G.teams[G.cur], ammo: { ...G.teams[G.cur].ammo } }, wind = G.wind, all = []; let best = { s: 4 };
+  for (const w of WEAPONS) if (w.drop && (lv === 0 || lv === 1 && w.r > 0)) T.ammo[w.k] = 0; // Leicht nur Grundwaffen, Mittel ohne starke Abwürfe
+  if (lv === 0) G.wind = 0; // Leicht rechnet den Wind nicht ein
+  const put = o => { all.push(o); if (o.s + Math.random() * 3 > best.s) best = o; };
   for (const e of G.chars) if (e.alive && e.hp > 0 && e.team !== G.cur) {
     const g = Math.atan2(e.y - me.y + 5, e.x - me.x), d = Math.hypot(e.x - me.x, e.y - me.y);
-    if (T.ammo.lenk) put({ s: Math.min(54, e.hp) + (e.hp <= 50 ? 15 : 0), w: 'lenk', g: e.x > me.x ? -1.1 : -2.04, p: .6 });
+    if (T.ammo.lenk && lv === 2) put({ s: Math.min(54, e.hp) + (e.hp <= 50 ? 15 : 0), w: 'lenk', g: e.x > me.x ? -1.1 : -2.04, p: .6 });
     if (T.ammo.laser && d < 1000) { let s = Math.min(46, e.hp) + (e.hp <= 46 ? 20 : 0); for (const o of G.chars) if (o !== me && o !== e && o.alive) { const u = (o.x - me.x) * Math.cos(g) + (o.y - me.y) * Math.sin(g), v = Math.abs(-(o.x - me.x) * Math.sin(g) + (o.y - me.y) * Math.cos(g)); if (u > 0 && u < 1050 && v < 20) s += o.team === G.cur ? -60 : 40; } put({ s, w: 'laser', g, p: 1 }); }
     if (T.ammo.meteor) put({ s: 46 + (Math.abs(e.x - me.x) < 170 ? -60 : 0) - G.chars.filter(o => o !== me && o.alive && o.team === G.cur && Math.abs(o.x - e.x) < 130).length * 40, w: 'meteor', g: me.ang, p: 1, x: e.x, y: e.y });
   }
@@ -583,7 +590,10 @@ function plan(me) {
     if (d < 520) { let ok = true; for (let q = 16; q < d - 10 && ok; q += 4) if (solid(me.x + Math.cos(g) * q, me.y + Math.sin(g) * q) || G.chars.some(o => o !== me && o !== e && o.alive && o.team === G.cur && Math.hypot(o.x - me.x - Math.cos(g) * q, o.y - me.y - Math.sin(g) * q) < 14)) ok = false; if (ok) put({ s: Math.min(39, e.hp) * .75 + (e.hp <= 39 ? 25 : 0), w: 'mg', g: Math.atan2(e.y - me.y + 5, e.x - me.x), p: 1 }); }
     if (T.ammo.luft) { let y = 0; while (y < H && !solid(e.x, y) && Math.abs(y - e.y) > 6) y += 4; if (Math.abs(y - e.y) < 30) put({ s: 40 + [-2, -1, 0, 1, 2].reduce((s, k) => s + Math.min(0, rate(e.x + k * 34, y, 31, 30, me)), 0), w: 'luft', g: me.ang, p: 1, x: e.x, y: e.y }); }
   }
-  return best.w ? best : null;
+  G.wind = wind;
+  if (!best.w) return null;
+  if (lv < 2) { const ok = all.filter(o => o.s >= Math.max(5, best.s * (lv ? .5 : .35))); if (ok.length) best = ok[Math.floor(Math.random() * ok.length)]; } // nicht immer den besten Zug
+  return best;
 }
 function botTurn(dt) {
   const c = G.chars[G.act], ai = G.ai = G.ai || { t: 0, stage: 'think', moves: 0 }; ai.t += dt; G.ctl.dir = 0;
@@ -593,7 +603,7 @@ function botTurn(dt) {
   if (ai.stage === 'think' && ai.t > .6 && box && c.fuel > 60) { ai.moves = 1; ai.dir = Math.sign(box.x - c.x) || 1; ai.stage = 'walk'; ai.t = -.8; return; } // Abwurf holen
   if (ai.stage === 'think' && ai.t > .9) {
     ai.plan = plan(c);
-    if (ai.plan && (ai.plan.s > 14 || ai.moves > 1)) { const n = [.13, .05, .012][set.lvl]; if (ai.plan.w !== 'ramm') { ai.plan.g += rnd(-n, n) * .6; ai.plan.p = clamp(ai.plan.p + rnd(-n, n) * .7, .06, 1); } ai.stage = 'aim'; ai.t = 0; doAct({ a: 'wp', w: ai.plan.w }); }
+    if (ai.plan && (ai.plan.s > 14 || ai.moves > 1)) { const n = [.5, .26, .03][set.lvl]; if (ai.plan.x !== undefined) ai.plan.x += rnd(-1, 1) * [170, 60, 12][set.lvl]; if (ai.plan.w !== 'ramm') { ai.plan.g += rnd(-n, n) * .6; ai.plan.p = clamp(ai.plan.p + rnd(-n, n) * .7, .06, 1); } ai.stage = 'aim'; ai.t = 0; doAct({ a: 'wp', w: ai.plan.w }); }
     else if (ai.moves++ < 2) { const e = G.chars.filter(o => o.alive && o.team !== G.cur).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0]; ai.dir = e && Math.random() < .75 ? Math.sign(e.x - c.x) || 1 : Math.random() < .5 ? -1 : 1; ai.stage = 'walk'; ai.t = 0; }
     else { const T = G.teams[G.cur]; if (T.ammo.tele && Math.random() < .7) { const [x, y] = spot(50); doAct({ a: 'fire', w: 'tele', g: c.ang, x, y }); if (G.phase === 'aim') doAct({ a: 'fire', w: 'skip', g: c.ang }); } else { const q = ai.plan; doAct(q ? { a: 'fire', ...q } : { a: 'fire', w: 'skip', g: c.ang }); } }
   } else if (ai.stage === 'walk') {
@@ -825,7 +835,7 @@ function fromPeer(p, m) {
     const slot = [0, 1, 2, 3].find(s => players.every(q => q.slot !== s)); if (slot === undefined) return removePeer(p.id);
     players.push({ id: p.id, name: cleanName(m.name), slot, peer: p }); say(cleanName(m.name) + ' ist dabei.'); sendLobby(); if (G) sendTo(p, matchMsg());
   } else if (G && G.teams[G.cur] && G.teams[G.cur].owner === p.id && G.act >= 0) {
-    if (m.k === 'in') { if (G.phase === 'aim' || G.phase === 'ready' || G.phase === 'retreat') { G.ctl.dir = Math.sign(num(m.d, -1, 1)); G.ctl.pow = num(m.p, 0, 1); const c = G.chars[G.act]; if (c && G.phase === 'aim' && !G.ctl.dir) { c.ang = num(m.g, -7, 7); c.face = Math.cos(c.ang) >= 0 ? 1 : -1; } } }
+    if (m.k === 'in') { if (G.phase === 'aim' || G.phase === 'ready' || G.phase === 'retreat') { G.ctl.dir = Math.sign(num(m.d, -1, 1)); G.ctl.pow = num(m.p, 0, 1); G.ctl.jet = m.j === 1; const c = G.chars[G.act]; if (c && G.phase === 'aim' && !G.ctl.dir) { c.ang = num(m.g, -7, 7); c.face = Math.cos(c.ang) >= 0 ? 1 : -1; } } }
     else if (m.k === 'act') doAct(m);
   }
 }
@@ -837,7 +847,7 @@ function sendSnap() {
   if (role !== 'host' || !G || !peers.size) return;
   const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, T = G.teams[G.cur];
   const s = JSON.stringify({ k: 's', n: G.seed, q: ++snapSeq, t: Math.round(performance.now()), ph: G.phase, ct: r1(G.timer), w: G.wind, h: r1(G.water), cu: G.cur, ac: G.act, wp: T.wp, am: WEAPONS.map(w => T.ammo[w.k]), pw: r2(G.ctl.pow), sh: G.shots, fu: G.act >= 0 ? Math.round(G.chars[G.act].fuel || 0) : 0,
-    c: G.chars.map(c => [r1(c.x), r1(c.y), c.hp, c.alive ? 1 : 0, c.face, r2(c.ang), c.air ? 1 : 0]), p: G.proj.map(p => [p.id, p.k, r1(p.x), r1(p.y), r1(p.fuse), Math.round(p.vx), Math.round(p.vy), p.dig || p.k === 'lenk' && p.age > .55 ? 1 : 0]), m: G.mines.map(m => [r1(m.x), r1(m.y), m.fuse > 0 ? 2 : m.t > 1.1 ? 1 : 0]), b: G.crates.map(b => [r1(b.x), r1(b.y), b.k, b.air ? 1 : 0]) });
+    c: G.chars.map(c => [r1(c.x), r1(c.y), c.hp, c.alive ? 1 : 0, c.face, r2(c.ang), c.air ? 1 : 0, c.jet ? 1 : 0]), p: G.proj.map(p => [p.id, p.k, r1(p.x), r1(p.y), r1(p.fuse), Math.round(p.vx), Math.round(p.vy), p.dig || p.k === 'lenk' && p.age > .55 ? 1 : 0]), m: G.mines.map(m => [r1(m.x), r1(m.y), m.fuse > 0 ? 2 : m.t > 1.1 ? 1 : 0]), b: G.crates.map(b => [r1(b.x), r1(b.y), b.k, b.air ? 1 : 0]) });
   for (const p of peers.values()) if (p.u && p.u.readyState === 'open' && p.u.bufferedAmount < 60000) try { p.u.send(s); } catch { /* egal */ }
 }
 /* --- Mitspieler empfängt --- */
@@ -888,7 +898,7 @@ function interpolate() {
   if (view.act !== b.ac) turnSeen = -1;
   view.phase = String(b.ph); view.timer = num(b.ct, 0, 99); view.wind = num(b.w, -1, 1); view.water = mix(a.h, b.h); view.cur = clamp(num(b.cu, 0, 3) | 0, 0, view.teams.length - 1); view.act = num(b.ac, -1, 15) | 0; view.wp = WP[b.wp] ? b.wp : 'gran'; view.pow = num(b.pw, 0, 1); view.shots = num(b.sh, 0, 3); view.fuel = num(b.fu, 0, 260);
   if (Array.isArray(b.am)) WEAPONS.forEach((w, i) => { view.ammo[w.k] = num(b.am[i], -1, 99); });
-  view.chars.forEach((v, i) => { const p = a.c[i], q = b.c[i]; if (!p || !q) return; const jump = Math.hypot(p[0] - q[0], p[1] - q[1]) > 90; v.x = jump ? num(q[0], -99, 1700) : mix(p[0], q[0]); v.y = jump ? num(q[1], -600, 900) : mix(p[1], q[1]); v.sx = v.x; v.sy = v.y; v.hp = num(q[2], 0, 150); v.alive = q[3] === 1; v.face = q[4] < 0 ? -1 : 1; v.ang = num(q[5], -7, 7); v.air = q[6] === 1; });
+  view.chars.forEach((v, i) => { const p = a.c[i], q = b.c[i]; if (!p || !q) return; const jump = Math.hypot(p[0] - q[0], p[1] - q[1]) > 90; v.x = jump ? num(q[0], -99, 1700) : mix(p[0], q[0]); v.y = jump ? num(q[1], -600, 900) : mix(p[1], q[1]); v.sx = v.x; v.sy = v.y; v.hp = num(q[2], 0, 150); v.alive = q[3] === 1; v.face = q[4] < 0 ? -1 : 1; v.ang = num(q[5], -7, 7); v.air = q[6] === 1; v.jet = q[7] === 1; });
   if (me1 && myTurn() && me1.act === view.act && !view.chars[view.act].air) { const c = view.chars[view.act]; c.x = me1.x; c.y = me1.y; }
   if (wpWant && (view.wp === wpWant.k || performance.now() - wpWant.t > 2000)) wpWant = null;
   const newest = snaps[snaps.length - 1], age = Math.max(0, performance.now() - clockOff - newest.t) / 1000, seen = new Set();
@@ -932,6 +942,7 @@ function press() {
   if (w.target) return; if (w.charge) { charging = true; pow = 0; chargeT = performance.now(); } else fire();
 }
 function release() { if (!charging) return; const w = WP[curWp()]; if (playing() && myTurn() && w.charge) fire(); charging = false; pow = 0; }
+let touchJet = false; const jetHeld = () => touchJet || keys.has('Enter') || keys.has('NumpadEnter'); // gedrückt halten: Jetpack
 function doJump() { if (playing() && myTurn()) send({ a: 'jump', d: dirNow() }); }
 function dirNow() { const k = (...c) => c.some(x => keys.has(x)) ? 1 : 0; return clamp(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + touchDir, -1, 1); }
 function choose(k) { if (!myTurn() || V().phase === 'retreat') return; charging = false; pow = 0; if (role === 'client') wpWant = { k, t: performance.now() }; send({ a: 'wp', w: k }); }
@@ -944,7 +955,7 @@ addEventListener('keydown', e => {
   const n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code); if (n) { const w = WEAPONS[(+n[1] + 9) % 10]; if (w) choose(w.k); }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') release(); });
-addEventListener('blur', () => { keys.clear(); touchDir = 0; charging = false; pow = 0; });
+addEventListener('blur', () => { keys.clear(); touchJet = false; touchDir = 0; charging = false; pow = 0; });
 const toWorld = (x, y) => [(x - innerWidth / 2) / cam.z + cam.x, (y - innerHeight / 2) / cam.z + cam.y], pts = new Map(); let pinch = 0;
 function aimAt(x, y) { const v = V(), c = v && v.chars[v.act]; if (!c || !myTurn()) return; const [wx, wy] = toWorld(x, y); if (Math.hypot(wx - c.x, wy - c.y) > 6) aimA = Math.atan2(wy - c.y, wx - c.x); }
 function placeAt(x, y) { if (playing() && myTurn() && WP[curWp()].target && V().phase !== 'retreat') { const [wx, wy] = toWorld(x, y); fire({ x: Math.round(wx), y: Math.round(wy) }); return true; } return false; }
@@ -971,7 +982,7 @@ cv.addEventListener('pointerup', ptrUp); cv.addEventListener('pointercancel', pt
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false });
 function hold(id, on, off) { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); audio(); try { b.setPointerCapture(e.pointerId); } catch { /* egal */ } b.classList.add('down'); on(); }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, e => { b.classList.remove('down'); off(e); }); b.addEventListener('contextmenu', e => e.preventDefault()); }
 let tray = false; const buzz = n => { try { if (navigator.vibrate && document.body.classList.contains('touch')) navigator.vibrate(n); } catch { /* egal */ } };
-hold('kL', () => { touchDir = -1; }, () => { if (touchDir < 0) touchDir = 0; }); hold('kR', () => { touchDir = 1; }, () => { if (touchDir > 0) touchDir = 0; }); hold('kJ', () => { doJump(); buzz(12); }, () => {}); hold('kF', press, e => { if (e.type === 'pointercancel') { charging = false; pow = 0; } else { if (charging) buzz(25); release(); } });
+hold('kL', () => { touchDir = -1; }, () => { if (touchDir < 0) touchDir = 0; }); hold('kR', () => { touchDir = 1; }, () => { if (touchDir > 0) touchDir = 0; }); hold('kJ', () => { doJump(); touchJet = true; buzz(12); }, () => { touchJet = false; }); hold('kF', press, e => { if (e.type === 'pointercancel') { charging = false; pow = 0; } else { if (charging) buzz(25); release(); } });
 hold('kW', () => { tray = !tray; barKey = ''; }, () => {});
 $('kF').addEventListener('pointermove', e => { if (!charging) return; const r = $('kF').getBoundingClientRect(); if (Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) > 105) { charging = false; pow = 0; $('kF').classList.remove('down'); buzz(8); } }); // wegziehen bricht ab
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -993,9 +1004,9 @@ function feedInput(dt) {
   if (role === 'client' && view.chars[view.act].sx !== undefined) predict(dir, dt);
   if (charging) { const k = (performance.now() - chargeT) / 2300 % 2; pow = Math.max(.02, k < 1 ? k : 2 - k); } // pendelt zwischen leer und voll
   if (role === 'client') {
-    const now = performance.now(), s = JSON.stringify({ k: 'in', d: dir, g: Math.round(aimA * 100) / 100, p: Math.round(pow * 100) / 100 });
+    const now = performance.now(), s = JSON.stringify({ k: 'in', d: dir, j: on && jetHeld() ? 1 : 0, g: Math.round(aimA * 100) / 100, p: Math.round(pow * 100) / 100 });
     if (link && link.open && now - lastInT > (s === lastIn ? 150 : 30) && link.u.readyState === 'open') { lastIn = s; lastInT = now; try { link.u.send(s); } catch { /* egal */ } }
-  } else { G.ctl.dir = dir; G.ctl.pow = pow; if (!dir && G.phase !== 'retreat' && !c.air) { c.ang = aimA; c.face = Math.cos(aimA) >= 0 ? 1 : -1; } else if (dir) aimA = wrapA(c.ang); }
+  } else { G.ctl.dir = dir; G.ctl.pow = pow; G.ctl.jet = on && jetHeld(); if (!dir && G.phase !== 'retreat' && !c.air) { c.ang = aimA; c.face = Math.cos(aimA) >= 0 ? 1 : -1; } else if (dir) aimA = wrapA(c.ang); }
 }
 
 /* ========== Zeichnen ========== */
@@ -1051,6 +1062,10 @@ function aimLine(a, g, k, p, wind) {
   const x = a.x + Math.cos(g) * 106, y = a.y - 5 + Math.sin(g) * 106; ctx.strokeStyle = '#e0402a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.moveTo(x - 8, y); ctx.lineTo(x + 8, y); ctx.moveTo(x, y - 8); ctx.lineTo(x, y + 8); ctx.stroke();
 }
 function drawTank(c, team, now, ang) {
+  if (c.jet) { // Flamme des Jetpacks
+    ctx.save(); ctx.translate(c.x, c.y + 11); const f = 14 + Math.sin(now / 40) * 4 + Math.random() * 4; for (const [w, h, col] of [[9, f, '#ff7a2a'], [5, f * .65, '#ffe27a']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.quadraticCurveTo(0, h * 1.4, w, 0); ctx.closePath(); ctx.fill(); } ctx.restore();
+    if (Math.random() < .5) puff(c.x + rnd(-4, 4), c.y + 22, rnd(-20, 20), rnd(30, 70), rnd(5, 9), .7, '#ffb04a', '#9a958e', -10);
+  }
   const col = COLORS[team.slot], under = x => { for (let y = -8; y < 28; y++) if (solid(c.x + x, c.y + y)) return y; return null; }, l = under(-9), r = under(9), want = !c.air && l !== null && r !== null ? clamp(Math.atan2(r - l, 18), -.9, .9) : 0;
   c.tilt = (c.tilt || 0) + (want - (c.tilt || 0)) * .25; if (c._px !== undefined && c._px !== c.x) c.roll = (c.roll || 0) + (c.x - c._px); c._px = c.x;
   ctx.save(); ctx.translate(c.x, c.y);
