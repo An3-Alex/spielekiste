@@ -39,7 +39,7 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #2a1d05; font-weight: 600; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #board { position: relative; flex: 1; min-height: 0; margin: 4px 16px 0; touch-action: none; }
-  #msg { min-height: 34px; padding: 6px 16px 8px; text-align: center; color: var(--muted); }
+  #msg { height: 38px; box-sizing: border-box; padding: 2px 12px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; line-height: 17px; overflow: hidden; color: var(--muted); } /* feste Höhe: eine neue Meldung darf die Spielfläche nicht verschieben */
 
   .slot {
     position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch);
@@ -717,7 +717,7 @@ function hint() {
   if (S.won || auto) return;
   clearHint();
   const h = nextHint();
-  if (!h) return say('Ich finde keinen hilfreichen Zug mehr. Nimm Züge zurück oder starte ein neues Spiel.');
+  if (!h) return say('Kein hilfreicher Zug mehr. Nimm Züge zurück oder starte neu.');
   let els;
   if (h === 'draw') {
     say(S.stock.length ? 'Zieh vom Stapel.' : 'Dreh den Stapel um.');
