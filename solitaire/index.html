@@ -141,6 +141,10 @@
   <table id="statTable"></table>
   <div class="row"><button data-close class="primary">Schließen</button></div>
 </dialog>
+<dialog id="dStuck">
+  <h2>Keine Züge mehr</h2>
+  <div class="row"><button id="bStuckNew" class="primary">Neues Spiel</button><button id="bStuckAgain">Gleiches Blatt nochmal</button><button id="bStuckUndo">Zurück</button></div>
+</dialog>
 <dialog id="dWin">
   <h2>Gewonnen!</h2>
   <p id="winText"></p>
@@ -578,7 +582,51 @@ function draw() {
 function done() {
   say(''); clearHint();
   if (!S.won && S.found.every(f => f.length === 13)) win();
-  save(); render();
+  save(); render(); checkStuck();
+}
+/* ---------- Festgefahren: alle erreichbaren Stellungen durchsuchen, ob noch eine Karte auf die Ablage kann oder eine verdeckte Karte frei wird ---------- */
+const sKey = s => { const C = a => String.fromCharCode(...a.map(x => x + 48)); return C(s.stock) + '|' + C(s.waste) + '|' + s.found.map(f => f.length) + '|' + s.tab.map((t, c) => s.down[c] + C(t)).join('/'); };
+let escapePath = null, escPlan = null; // Weg zum nächsten Fortschritt, dem der Tipp Schritt für Schritt folgt
+function stuck(limit = 30000) {
+  escapePath = null;
+  const sum = a => a.reduce((x, y) => x + y, 0), f0 = sum(S.found.map(f => f.length)), d0 = sum(S.down), seen = new Set();
+  const fits = (id, t) => t.length ? red(id) !== red(last(t)) && rank(id) === rank(last(t)) - 1 : rank(id) === 13;
+  const todo = [{ stock: S.stock, waste: S.waste, found: S.found, tab: S.tab, down: S.down, prev: null }], pathTo = x => { const p = []; for (; x.prev; x = x.prev) p.push({ m: x.m, k: x.k }); return p.reverse(); };
+  for (let qi = 0; qi < todo.length; qi++) { // Breitensuche: der Tipp bekommt den kürzesten Weg
+    const s = todo[qi], k = sKey(s); s.k = k; todo[qi] = null;
+    if (seen.has(k)) continue; seen.add(k); if (seen.size > limit) return false; // zu viele Stellungen: lieber nichts behaupten
+    if (sum(s.found.map(f => f.length)) > f0 || sum(s.down) < d0) { escapePath = pathTo(s); return false; }
+    const copy = () => ({ stock: s.stock, waste: s.waste, found: s.found.slice(), tab: s.tab.slice(), down: s.down.slice() });
+    if (s.stock.length || s.waste.length) { const n = copy(), m = Math.min(S.draw, s.stock.length); if (m) { n.stock = s.stock.slice(0, -m); n.waste = s.waste.concat(s.stock.slice(-m).reverse()); } else { n.stock = s.waste.slice().reverse(); n.waste = []; } n.prev = s; n.m = 'draw'; todo.push(n); }
+    const src = [];
+    if (s.waste.length) src.push({ p: 'w', run: [last(s.waste)] });
+    s.tab.forEach((t, c) => { for (let i = s.down[c]; i < t.length; i++) src.push({ p: 't', c, i, run: t.slice(i) }); });
+    s.found.forEach((f, c) => { if (f.length) src.push({ p: 'f', c, run: [last(f)] }); });
+    for (const m of src) {
+      const id = m.run[0];
+      const take = () => { const n = copy(); if (m.p === 'w') n.waste = s.waste.slice(0, -1); else if (m.p === 'f') n.found[m.c] = s.found[m.c].slice(0, -1); else { n.tab[m.c] = s.tab[m.c].slice(0, m.i); if (m.i && n.down[m.c] === m.i) n.down[m.c]--; } return n; };
+      if (m.p !== 'f' && m.run.length === 1 && s.found[suit(id)].length === rank(id) - 1) { // auf die Ablage: Fortschritt nur, wenn danach mehr dort liegt als am Anfang
+        const n = take(); n.found[suit(id)] = s.found[suit(id)].concat(id); n.prev = s; n.m = { id, to: { p: 'found' } };
+        if (sum(n.found.map(f => f.length)) > f0) { escapePath = pathTo(n); return false; } todo.push(n);
+      }
+      for (let c = 0; c < 7; c++) {
+        if ((m.p === 't' && (m.c === c || m.i === 0 && !s.tab[c].length)) || !fits(id, s.tab[c])) continue;
+        const n = take();
+        n.tab[c] = s.tab[c].concat(m.run); n.prev = s; n.m = { id, to: { p: 'tab', c } }; todo.push(n);
+      }
+    }
+  }
+  return true;
+}
+let stuckT = 0;
+function checkStuck() {
+  clearTimeout(stuckT);
+  stuckT = setTimeout(() => {
+    if (S.won || auto || drag || document.querySelector('dialog[open]')) return;
+    const h = findHint(); if (h && h !== 'draw' && (h.to.p === 'found' || h.from.p === 'tab' && h.from.i > 0 && h.from.i === S.down[h.from.c])) return; // sicherer Fortschritt, Suche unnötig
+    if (!stuck()) return;
+    $('bStuckUndo').hidden = !past.length; $('dStuck').showModal();
+  }, 700);
 }
 function undo() {
   if (!past.length || auto || S.won) return;
@@ -655,13 +703,20 @@ function findHint() {
   const ok = id => canFound(id) || S.tab.some((_, c) => canTab(id, c));
   return reachable().some(ok) ? 'draw' : null;
 }
+function nextHint() { // einfache Tipps zuerst; sonst dem Weg folgen, den die Suche gefunden hat
+  const toH = e => e.m === 'draw' ? 'draw' : { from: locate(e.m.id), to: e.m.to };
+  if (escPlan && escPlan.path.length && escPlan.at === sKey(S)) { const e = escPlan.path.shift(); escPlan.at = e.k; return toH(e); }
+  escPlan = null; const h = findHint(); if (h) return h;
+  if (stuck() || !escapePath || !escapePath.length) return null;
+  const e = escapePath[0]; escPlan = { path: escapePath.slice(1), at: e.k }; return toH(e);
+}
 function kingWaiting() {
   return [...S.stock, ...S.waste].some(id => rank(id) === 13) || S.tab.some((t, c) => t.some((id, i) => rank(id) === 13 && i >= S.down[c] && i > 0));
 }
 function hint() {
   if (S.won || auto) return;
   clearHint();
-  const h = findHint();
+  const h = nextHint();
   if (!h) return say('Ich finde keinen hilfreichen Zug mehr. Nimm Züge zurück oder starte ein neues Spiel.');
   let els;
   if (h === 'draw') {
@@ -944,6 +999,9 @@ $('dWin').addEventListener('close', stopFx);
 $('bNew').onclick = () => { stopAuto(); render(); $('dNew').showModal(); };
 $('bWinNew').onclick = () => { $('dWin').close(); $('dNew').showModal(); };
 $('bAgain').onclick = () => { $('dNew').close(); newGame(S.draw, deck); };
+$('bStuckNew').onclick = () => { $('dStuck').close(); $('dNew').showModal(); };
+$('bStuckAgain').onclick = () => { $('dStuck').close(); newGame(S.draw, deck); };
+$('bStuckUndo').onclick = () => { $('dStuck').close(); undo(); };
 function choose(on) { choosing = on; $('bAgain').hidden = $('dNew').querySelector('[data-close]').hidden = on; }
 $('dNew').addEventListener('cancel', e => { if (choosing) e.preventDefault(); });
 $('dNew').addEventListener('close', () => { if (choosing) $('dNew').showModal(); });
@@ -969,7 +1027,7 @@ SFX.off = !!store.get('solitaire.mute', false);
 const soundBtn = () => { $('bSound').textContent = SFX.off ? '🔇' : '🔊'; }; soundBtn();
 $('bSound').onclick = () => { SFX.off = !SFX.off; store.set('solitaire.mute', SFX.off); soundBtn(); if (!SFX.off) SFX.click(); };
 const saved = store.get('solitaire.game', null);
-if (valid(saved)) { S = saved.S; deck = saved.deck; layout(); render(); }
+if (valid(saved)) { S = saved.S; deck = saved.deck; layout(); render(); checkStuck(); }
 else { choose(true); newGame(1); say(''); $('dNew').showModal(); }
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
