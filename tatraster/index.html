@@ -319,6 +319,7 @@ const row = (f, i) => Math.floor(i / f.n), col = (f, i) => i % f.n;
 const around = (f, i) => { const o = [], r = row(f, i), c = col(f, i); if (r) o.push(i - f.n); if (r < f.n - 1) o.push(i + f.n); if (c) o.push(i - 1); if (c < f.n - 1) o.push(i + 1); return o; };
 const free = (f, i) => !f.obj[i] || !!OBJ[f.obj[i]].on;
 const isNear = (f, i, k) => around(f, i).some(j => f.room[j] === f.room[i] && f.obj[j] === k);
+const RS = new WeakMap(), roomEnds = f => { if (!RS.has(f)) { const s = Array.from({ length: f.k }, (_, r) => f.room.filter(x => x === r).length), one = v => s.indexOf(v) === s.lastIndexOf(v) ? s.indexOf(v) : -1; RS.set(f, [one(Math.max(...s)), one(Math.min(...s))]); } return RS.get(f); }; // größter und kleinster Raum, falls eindeutig
 function floorplan(level) {
   const [, n, k] = LEVELS[level];
   for (;;) {
@@ -335,24 +336,31 @@ function dress(f, level) { // Möbel des Themas verteilen
   shuffle([...Array(f.n * f.n).keys()]).slice(0, Math.round(f.n * f.n * .42)).forEach((i, q) => { f.obj[i] = q % 2 ? pick1(on) : pick1(off); });
 }
 function unary(f, q, i) {
-  switch (q.t) { case 'room': return f.room[i] === q.r; case 'notroom': return f.room[i] !== q.r; case 'on': return f.obj[i] === q.k; case 'near': return isNear(f, i, q.k); case 'win': return !!f.win[i]; case 'plain': return !f.obj[i]; }
+  switch (q.t) { case 'room': return f.room[i] === q.r; case 'notroom': return f.room[i] !== q.r; case 'on': return f.obj[i] === q.k; case 'near': return isNear(f, i, q.k); case 'win': return !!f.win[i]; case 'plain': return !f.obj[i];
+    case 'side': return q.s === 'n' ? row(f, i) === 0 : q.s === 's' ? row(f, i) === f.n - 1 : q.s === 'w' ? col(f, i) === 0 : col(f, i) === f.n - 1; case 'nonear': return !isNear(f, i, q.k); case 'big': return f.room[i] === roomEnds(f)[0]; case 'small': return f.room[i] === roomEnds(f)[1]; }
   return true;
 }
 function binary(f, q, a, b) { // a = Person des Hinweises, b = genannte Person
   switch (q.t) {
     case 'north': return row(f, a) < row(f, b); case 'south': return row(f, a) > row(f, b); case 'west': return col(f, a) < col(f, b); case 'east': return col(f, a) > col(f, b);
-    case 'rd': return row(f, a) - row(f, b) === q.d; case 'cd': return col(f, a) - col(f, b) === q.d; case 'same': return f.room[a] === f.room[b]; case 'diff': return f.room[a] !== f.room[b];
+    case 'rd': return row(f, a) - row(f, b) === q.d; case 'cd': return col(f, a) - col(f, b) === q.d; case 'same': return f.room[a] === f.room[b]; case 'diff': return f.room[a] !== f.room[b]; case 'diag': return Math.abs(row(f, a) - row(f, b)) === 1 && Math.abs(col(f, a) - col(f, b)) === 1;
   }
   return true;
 }
-const BIN = new Set(['north', 'south', 'west', 'east', 'rd', 'cd', 'same', 'diff']);
-function clueText(f, q) {
-  const N = q.q === undefined ? '' : f.people[q.q].name;
+const BIN = new Set(['north', 'south', 'west', 'east', 'rd', 'cd', 'same', 'diff', 'diag']);
+function clueText(f, q) { // q.v wählt eine Formulierung; Variante 0 ist die ursprüngliche
+  const N = q.q === undefined ? '' : f.people[q.q].name, V = (...a) => a[(q.v || 0) % a.length], R = q.r === undefined ? '' : f.rooms[q.r][1], X = q.k ? OBJ[q.k].near : '', two = Math.abs(q.d || 0) === 2, Z = two ? 'zwei Zeilen' : 'eine Zeile', S = two ? 'zwei Spalten' : 'eine Spalte';
   switch (q.t) {
-    case 'room': return `War ${f.rooms[q.r][1]}.`; case 'notroom': return `War nicht ${f.rooms[q.r][1]}.`; case 'on': return OBJ[q.k].on; case 'near': return `War neben ${OBJ[q.k].near}.`; case 'win': return 'War an einem Fenster.'; case 'plain': return 'Stand auf einem leeren Feld ohne Möbel.';
-    case 'north': return `War weiter nördlich als ${N}.`; case 'south': return `War weiter südlich als ${N}.`; case 'west': return `War weiter westlich als ${N}.`; case 'east': return `War weiter östlich als ${N}.`;
-    case 'rd': return `War genau eine Zeile ${q.d < 0 ? 'über' : 'unter'} ${N}.`; case 'cd': return `War genau eine Spalte ${q.d < 0 ? 'links' : 'rechts'} von ${N}.`;
-    case 'same': return `War im selben Raum wie ${N}.`; case 'diff': return `War in einem anderen Raum als ${N}.`; case 'count': return q.c === 0 ? 'War allein im Raum.' : 'War mit genau einer anderen Person im Raum.';
+    case 'room': return V(`War ${R}.`, `Wurde ${R} gesehen.`, `Hielt sich ${R} auf.`); case 'notroom': return V(`War nicht ${R}.`, `War sicher nicht ${R}.`);
+    case 'on': return OBJ[q.k].on; case 'near': return V(`War neben ${X}.`, `Wurde neben ${X} gesehen.`, `Hielt sich neben ${X} auf.`); case 'nonear': return `War nicht neben ${X}.`;
+    case 'win': return V('War an einem Fenster.', 'Wurde am Fenster gesehen.', 'Blickte aus einem Fenster.'); case 'plain': return V('Stand auf einem leeren Feld ohne Möbel.', 'War auf einem Feld ohne Möbel.');
+    case 'side': return `War ganz im ${{ n: 'Norden', s: 'Süden', w: 'Westen', e: 'Osten' }[q.s]}.`; case 'big': return 'War im größten Raum.'; case 'small': return 'War im kleinsten Raum.';
+    case 'north': return V(`War weiter nördlich als ${N}.`, `War irgendwo nördlich von ${N}.`); case 'south': return V(`War weiter südlich als ${N}.`, `War irgendwo südlich von ${N}.`);
+    case 'west': return V(`War weiter westlich als ${N}.`, `War irgendwo westlich von ${N}.`); case 'east': return V(`War weiter östlich als ${N}.`, `War irgendwo östlich von ${N}.`);
+    case 'rd': return V(`War genau ${Z} ${q.d < 0 ? 'über' : 'unter'} ${N}.`, `War genau ${Z} ${q.d < 0 ? 'nördlich' : 'südlich'} von ${N}.`); case 'cd': return V(`War genau ${S} ${q.d < 0 ? 'links' : 'rechts'} von ${N}.`, `War genau ${S} ${q.d < 0 ? 'westlich' : 'östlich'} von ${N}.`);
+    case 'diag': return `War ein Feld schräg von ${N}.`;
+    case 'same': return V(`War im selben Raum wie ${N}.`, `War mit ${N} im selben Raum.`); case 'diff': return V(`War in einem anderen Raum als ${N}.`, `War nicht im selben Raum wie ${N}.`);
+    case 'count': return q.c === 0 ? V('War allein im Raum.', 'Hatte den Raum für sich allein.') : 'War mit genau einer anderen Person im Raum.';
   }
   return '';
 }
@@ -389,23 +397,26 @@ function makeCase(level) {
     for (let p = 0; p < n - 1; p++) {
       const i = sol[p], add = (q, w) => pool.push({ q: { p, ...q }, w: w * (.5 + Math.random()) });
       add({ t: 'room', r: f.room[i] }, W[0]); for (let r = 0; r < f.k; r++) if (r !== f.room[i]) add({ t: 'notroom', r }, W[1] * .4); if (f.obj[i]) add({ t: 'on', k: f.obj[i] }, W[2]); else add({ t: 'plain' }, W[5]); for (const k in OBJ) if (isNear(f, i, k)) add({ t: 'near', k }, W[3]); if (f.win[i]) add({ t: 'win' }, W[4]);
-      for (let o = 0; o < n; o++) if (o !== p) { const j = sol[o], dr = row(f, i) - row(f, j), dc = col(f, i) - col(f, j); add({ t: dr < 0 ? 'north' : 'south', q: o }, W[6] * .5); add({ t: dc < 0 ? 'west' : 'east', q: o }, W[6] * .5); if (Math.abs(dr) === 1) add({ t: 'rd', q: o, d: dr }, W[7]); if (Math.abs(dc) === 1) add({ t: 'cd', q: o, d: dc }, W[7]); if (o < n - 1) { if (f.room[i] === f.room[j]) add({ t: 'same', q: o }, W[8]); else add({ t: 'diff', q: o }, W[9] * .4); } }
+      const ri = row(f, i), ci = col(f, i), [rb, rs] = roomEnds(f); if (!ri) add({ t: 'side', s: 'n' }, 2); if (ri === n - 1) add({ t: 'side', s: 's' }, 2); if (!ci) add({ t: 'side', s: 'w' }, 2); if (ci === n - 1) add({ t: 'side', s: 'e' }, 2);
+      if (f.room[i] === rb) add({ t: 'big' }, 3); if (f.room[i] === rs) add({ t: 'small' }, 3); for (const k of new Set(f.obj)) if (k && !isNear(f, i, k)) add({ t: 'nonear', k }, .35);
+      for (let o = 0; o < n; o++) if (o !== p) { const j = sol[o], dr = row(f, i) - row(f, j), dc = col(f, i) - col(f, j); add({ t: dr < 0 ? 'north' : 'south', q: o }, W[6] * .5); add({ t: dc < 0 ? 'west' : 'east', q: o }, W[6] * .5); if (Math.abs(dr) <= 2) add({ t: 'rd', q: o, d: dr }, W[7] * (Math.abs(dr) === 1 ? 1 : .6)); if (Math.abs(dc) <= 2) add({ t: 'cd', q: o, d: dc }, W[7] * (Math.abs(dc) === 1 ? 1 : .6)); if (Math.abs(dr) === 1 && Math.abs(dc) === 1) add({ t: 'diag', q: o }, 1.8); if (o < n - 1) { if (f.room[i] === f.room[j]) add({ t: 'same', q: o }, W[8]); else add({ t: 'diff', q: o }, W[9] * .4); } }
       const mates = sol.filter(x => f.room[x] === f.room[i]).length - 1; if (mates < 2) add({ t: 'count', c: mates }, W[10]);
     }
     const best = p => pool.filter(x => x.q.p === p && !x.used).sort((a, b) => b.w - a.w), clues = [], none = Array(n).fill(-1), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    for (let p = 0; p < n - 1; p++) { const x = best(p)[0]; x.used = true; clues.push(x.q); }
+    const G = t => ({ rd: 'line', cd: 'line', north: 'dir', south: 'dir', west: 'dir', east: 'dir', nonear: 'near', notroom: 'room', big: 'room', small: 'room' })[t] || t, used = t => clues.filter(q => G(q.t) === G(t)).length; // schon oft genutzte Hinweisarten seltener wählen
+    for (let p = 0; p < n - 1; p++) { const x = best(p).sort((a, b) => b.w / (1 + .7 * used(b.q.t)) - a.w / (1 + .7 * used(a.q.t)))[0]; x.used = true; clues.push(x.q); }
     let d = deduce(f, clues, none), guard = 0;
     while (!d.solved && guard++ < 40) {
       const open = [...Array(n - 1).keys()].filter(p => clues.filter(q => q.p === p).length < (level < 2 ? 2 : 3)).sort((a, b) => d.cand[b].length - d.cand[a].length + (Math.random() - .5) * 3); if (!open.length) break;
-      const p = open[0], opts = best(p).filter(x => !clues.some(q => same(q, x.q)) && !(x.q.t === 'notroom' && clues.some(q => q.p === p && q.t === 'room'))).slice(0, 8); let pickd = null, score = 1e9;
-      for (const x of opts) { const e = deduce(f, clues.concat(x.q), none), s = e.cand.reduce((a, c) => a + c.length, 0); if (s < score) { score = s; pickd = x; } }
+      const p = open[0], opts = best(p).filter(x => !clues.some(q => same(q, x.q)) && !(x.q.t === 'notroom' && clues.some(q => q.p === p && q.t === 'room'))).slice(0, 10); let pickd = null, score = 1e9;
+      for (const x of opts) { const e = deduce(f, clues.concat(x.q), none), s = e.cand.reduce((a, c) => a + c.length, 0) * (1 + .4 * used(x.q.t)); if (s < score) { score = s; pickd = x; } }
       if (!pickd) { pool.filter(x => x.q.p === p).forEach(x => { x.used = true; }); clues.push({ p, t: 'room', r: f.room[sol[p]] }); } else { pickd.used = true; clues.push(pickd.q); }
       d = deduce(f, clues, none);
     }
     if (!d.solved) continue;
     for (const q of shuffle(clues.slice())) { if (clues.filter(x => x.p === q.p).length < 2) continue; const rest = clues.filter(x => x !== q); if (deduce(f, rest, none).solved) clues.splice(clues.indexOf(q), 1); } // Überflüssiges weg
     if (level < 2 && clues.length > n + 2) continue;
-    f.clues = clues.sort((a, b) => a.p - b.p); f.no = 1 + rint(9999); store.set('places', [f.place, ...seen].slice(0, 18)); return f;
+    clues.forEach(q => { q.v = rint(6); }); f.clues = clues.sort((a, b) => a.p - b.p); f.no = 1 + rint(9999); store.set('places', [f.place, ...seen].slice(0, 18)); return f;
   }
 }
 
