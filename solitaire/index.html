@@ -17,6 +17,7 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
+  html { overflow: hidden; } /* nichts darf die Seite breiter machen, sonst bleibt sie nach dem Drehen herausgezoomt */
   body {
     display: flex; flex-direction: column; overflow: hidden;
     background: radial-gradient(ellipse at 50% 0, var(--table), var(--table-edge));
@@ -958,7 +959,10 @@ addEventListener('keydown', e => {
   else if (k === 'n') $('bNew').click();
   else if (k === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); draw(); }
 });
-addEventListener('resize', () => { layout(); render(); });
+// Neu anordnen, sobald sich die Spielfläche ändert (auch nach dem Drehen, wenn der Browser die Maße erst später meldet)
+let relayT = 0; const relayout = () => { cancelAnimationFrame(relayT); relayT = requestAnimationFrame(() => { layout(); render(); }); };
+addEventListener('resize', relayout); addEventListener('orientationchange', () => [60, 250, 600].forEach(t => setTimeout(relayout, t)));
+if (window.ResizeObserver) new ResizeObserver(relayout).observe(board); if (window.visualViewport) visualViewport.addEventListener('resize', relayout);
 
 build(); startFinder();
 SFX.off = !!store.get('solitaire.mute', false);
