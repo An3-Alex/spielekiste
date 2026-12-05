@@ -21,7 +21,7 @@
   .primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
   svg.i { width: 21px; height: 21px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .gridwrap { flex: none; align-self: center; width: min(100%, 56dvh); }
-  #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; border: 4px solid var(--wall); border-radius: 6px; overflow: hidden; cursor: pointer; container-type: inline-size; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } #grid.paint { touch-action: none; }
+  #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; border: 4px solid var(--wall); border-radius: 6px; overflow: hidden; cursor: pointer; container-type: inline-size; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } #grid.paint { touch-action: none; } .c .rb { position: absolute; inset: 0; z-index: 4; pointer-events: none; border: 0 solid var(--accent); }
   .ring { position: absolute; inset: 4%; z-index: 6; pointer-events: none; transform: rotate(-90deg); } .ring circle { fill: none; stroke-width: 3.5; } .ring .bg { stroke: rgba(0, 0, 0, .35); } .ring .fg { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: ringfill .33s linear forwards; } @keyframes ringfill { to { stroke-dashoffset: 0; } }
   .tools button.hold { background-image: linear-gradient(var(--bad), var(--bad)); background-repeat: no-repeat; animation: holdfill .7s linear forwards; } @keyframes holdfill { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
   .c { position: relative; min-width: 0; min-height: 0; border: 0 solid var(--wall); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 22%, transparent); }
@@ -558,7 +558,7 @@ function makeCase(level) {
 
 /* ---------- Spiel ---------- */
 const OPTS = [['auto', 'Kreuze in Zeile und Spalte automatisch setzen', true], ['wrong', 'Falsche Plätze sofort zeigen', false], ['timer', 'Zeit anzeigen', true], ['sound', 'Töne', true]], opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {})); SFX.off = !opt.sound;
-let F = null, S = null, sp = 0, mode = 'set', undo = [], redo = [], tip = null, plan = null, cells = [];
+let selRoom = -1, F = null, S = null, sp = 0, mode = 'set', undo = [], redo = [], tip = null, plan = null, cells = [];
 function start(f) { F = f; S = { gx: [], pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), n: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
 const snap = () => JSON.stringify([S.pos, S.gx, S.done, S.n]);
 function change(fn) { if (S.over) return; const b = snap(); fn(); if (snap() === b) return render(); undo.push(b); if (undo.length > 150) undo.shift(); redo = []; tip = null; say(''); save(); render(); }
@@ -607,12 +607,12 @@ function accuse(p) {
 /* ---------- Anzeige ---------- */
 
 function build() {
-  const g = $('grid'), n = F.n, label = F.rooms.map((_, r) => { const l = F.room.map((x, i) => x === r ? i : -1).filter(i => i >= 0); return l.find(i => i % n < n - 1 && F.room[i + 1] === r) ?? l.find(i => i % n < n - 1) ?? l[0]; }); g.style.setProperty('--n', n); g.style.gridTemplate = `repeat(${n}, minmax(0, 1fr)) / repeat(${n}, minmax(0, 1fr))`; g.replaceChildren(); cells = []; const th = THEMES[F.theme || 0]; document.body.style.setProperty('--tint', th.a);
+  selRoom = -1; const g = $('grid'), n = F.n, label = F.rooms.map((_, r) => { const l = F.room.map((x, i) => x === r ? i : -1).filter(i => i >= 0); return l.find(i => i % n < n - 1 && F.room[i + 1] === r) ?? l.find(i => i % n < n - 1) ?? l[0]; }); g.style.setProperty('--n', n); g.style.gridTemplate = `repeat(${n}, minmax(0, 1fr)) / repeat(${n}, minmax(0, 1fr))`; g.replaceChildren(); cells = []; const th = THEMES[F.theme || 0]; document.body.style.setProperty('--tint', th.a);
   for (let i = 0; i < n * n; i++) {
     const c = document.createElement('div'), r = F.room[i]; c.className = 'c' + (F.win[i] ? ' w-' + F.win[i] : ''); c.dataset.i = i; c.style.background = `color-mix(in srgb, ${th.floors[r]} 62%, hsl(35 12% var(--floor)))`;
     if (!free(F, i)) { c.classList.add('bl'); c.style.background = `repeating-linear-gradient(45deg, rgba(0, 0, 0, .2) 0 3px, transparent 3px 9px), color-mix(in srgb, ${th.floors[r]} 12%, hsl(215 6% calc(var(--floor) * .72 + 18%)))`; }
     if (col(F, i) < n - 1) { const o = F.room[i + 1] !== r; if (o) c.style.borderRightWidth = '3px'; } if (row(F, i) < n - 1 && F.room[i + n] !== r) c.style.borderBottomWidth = '3px';
-    c.innerHTML = (F.obj[i] ? `<svg viewBox="0 -3 64 66" aria-hidden="true">${OBJ[F.obj[i]].g}</svg>` : '') + '<div class="d"></div>'; c.setAttribute('role', 'gridcell');
+    c.innerHTML = (F.obj[i] ? `<svg viewBox="0 -3 64 66" aria-hidden="true">${OBJ[F.obj[i]].g}</svg>` : '') + '<div class="d"></div><div class="rb"></div>'; c.setAttribute('role', 'gridcell');
     if (label[r] === i) { const s = document.createElement('span'); s.className = 'rn'; s.textContent = F.rooms[r][0]; c.append(s); }
     const dyn = document.createElement('div'); dyn.className = 'dyn'; c.append(dyn); c.setAttribute('aria-label', `Zeile ${row(F, i) + 1}, Spalte ${col(F, i) + 1}, ${F.rooms[r][0]}`); g.append(c); cells.push(c);
   }
@@ -628,6 +628,7 @@ function render() {
   cells.forEach((c, i) => {
     const on = S.pos.indexOf(i), dim = !S.over && on < 0 && crossed(i); let cls = c.className.replace(/ (dim|hl|ht|bad)\b/g, ''); if (dim) cls += ' dim'; if (tip && tip.area.includes(i)) cls += ' hl'; if (tip && tip.target.includes(i)) cls += ' ht'; if (on >= 0 && opt.wrong && i !== F.sol[on]) cls += ' bad'; if (c.className !== cls) c.className = cls;
     const p = on >= 0 ? F.people[on] : null, html = p ? `<div class="tok${on === sp && !S.over ? ' sel' : ''}" style="--pc:${p.color}">${tokInner(p)}</div>` : S.over ? '' : dim ? '<div class="x a"></div>' : notes(i) + (S.gx.includes(i) ? '<div class="x"></div>' : ''); const d = c.lastChild; if (d._h !== html) { d._h = html; d.innerHTML = html; }
+    const r = F.room[i], n = F.n, wall = j => j < 0 || F.room[j] !== r, bw = r !== selRoom ? '0' : [row(F, i) ? wall(i - n) : 1, col(F, i) < n - 1 ? wall(i + 1) : 1, row(F, i) < n - 1 ? wall(i + n) : 1, col(F, i) ? wall(i - 1) : 1].map(w => w ? '3px' : '0').join(' '), rb = c.querySelector('.rb'); if (rb.style.borderWidth !== bw) rb.style.borderWidth = bw; // Rand des angetippten Raums
   });
   [...$('people').querySelectorAll('.p')].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : ''); });
   $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tE').setAttribute('aria-pressed', mode === 'e'); $('grid').classList.toggle('paint', mode !== 'set'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tE').disabled = $('tX').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; showTime();
@@ -652,7 +653,7 @@ function endPress(cancel) {
   else if (!cancel) noteCell(p.i);
 }
 $('grid').addEventListener('pointerdown', e => {
-  lastType = e.pointerType; if (S.over || e.button !== 0 || press) return; const i = cellAt(e.clientX, e.clientY); if (i < 0) return;
+  lastType = e.pointerType; if (S.over || e.button !== 0 || press) return; const i = cellAt(e.clientX, e.clientY); if (i < 0) return; if (selRoom !== F.room[i]) { selRoom = F.room[i]; render(); }
   try { $('grid').setPointerCapture(e.pointerId); } catch { /* egal */ }
   if (mode !== 'set') { press = { id: e.pointerId, paint: true, b: snap(), add: mode === 'x' && !S.gx.includes(i), seen: new Set([i]) }; paintCell(i, press.add); return; }
   const on = S.pos.indexOf(i); if (on >= 0 && on !== sp) { sp = on; scrollTo(sp); return render(); } // andere Person auswählen
