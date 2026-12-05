@@ -21,7 +21,8 @@
   .primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
   svg.i { width: 21px; height: 21px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .gridwrap { flex: none; align-self: center; width: min(100%, 56dvh); }
-  #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; border: 4px solid var(--board-wall); border-radius: 6px; overflow: hidden; cursor: pointer; container-type: inline-size; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } #grid.paint { touch-action: none; } .c .rb { position: absolute; inset: 0; z-index: 4; pointer-events: none; border: 0 solid var(--bmark); }
+  #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; border: 4px solid var(--board-wall); border-radius: 6px; overflow: hidden; cursor: pointer; container-type: inline-size; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } #grid.paint { touch-action: none; } #grid .c.ok .tok { box-shadow: 0 0 0 3px #1f9d5a; } #grid .c.no .tok { box-shadow: 0 0 0 3px #d0453a; } .c.ok::before, .c.no::before { content: "✓"; position: absolute; z-index: 5; right: 2%; top: 2%; width: 36%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: #1f9d5a; color: #fff; font: 800 calc(22cqw / var(--n))/1 var(--font); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); } .c.no::before { content: "✗"; background: #d0453a; } .p.ok { border-color: #1f9d5a; } .p.no { border-color: #d0453a; }
+  .c .rb { position: absolute; inset: 0; z-index: 4; pointer-events: none; border: 0 solid var(--bmark); }
   .ring { position: absolute; inset: 4%; z-index: 6; pointer-events: none; transform: rotate(-90deg); } .ring circle { fill: none; stroke-width: 3.5; } .ring .bg { stroke: rgba(0, 0, 0, .35); } .ring .fg { stroke: var(--bmark); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: ringfill .33s linear forwards; } @keyframes ringfill { to { stroke-dashoffset: 0; } }
   .tools button.hold { background-image: linear-gradient(var(--bad), var(--bad)); background-repeat: no-repeat; animation: holdfill .7s linear forwards; } @keyframes holdfill { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
   .c { position: relative; min-width: 0; min-height: 0; border: 0 solid var(--board-wall); box-shadow: inset 0 0 0 .5px rgba(70, 55, 45, .16); } :root { --board-wall: #4b3f33; } :root[data-theme="light"] { --floor-base: #fbf8f1; --floor-blk: #dedad2; --pmix: 100%; } @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --floor-base: #fbf8f1; --floor-blk: #dedad2; --pmix: 100%; } } /* Spielfeld immer in Pastell, im dunklen Modus etwas gedämpft */
@@ -57,7 +58,7 @@
     <button id="bHelp" aria-label="Regeln"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></button>
     <button id="bMenu" aria-label="Menü"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button id="bNew">Neu</button>
-    <button id="bAcc" class="primary" disabled hidden>Anklagen</button>
+    <button id="bAcc" class="primary" disabled hidden>Fertig</button>
   </header>
   <div class="gridwrap"><div id="grid" role="grid" aria-label="Grundriss"></div></div>
   <div class="tools">
@@ -76,7 +77,7 @@
 <dialog id="dHelp"><h2>Regeln</h2>
   <p>In jeder Zeile und jeder Spalte steht genau eine Person. Auf Möbeln, auf denen man nicht sitzen, liegen oder stehen kann, ist niemand.</p>
   <p>Alle Hinweise stimmen. „Neben“ heißt: direkt darüber, darunter, links oder rechts und im selben Raum. Eine Raumecke ist ein Feld, das oben oder unten und zugleich links oder rechts an eine Wand stößt. Norden ist oben. Das Opfer zählt bei allen Hinweisen mit.</p>
-  <p>Das Opfer war mit genau einer anderen Person im Raum. Die hat es getan. Stell alle auf und klag an.</p>
+  <p>Das Opfer war mit genau einer anderen Person im Raum. Die hat es getan. Stell alle auf und tippe auf „Fertig“.</p>
   <p>Person wählen. Feld kurz antippen: Notiz, dass sie dort sein könnte. Feld gedrückt halten, bis der Kreis voll ist: Sie steht fest. Die gewählte Person nochmal antippen hakt ihren Hinweis ab.</p>
   <p>Kreuz: Auf dem Feld ist niemand. Am PC geht das auch mit Rechtsklick. Radierer: entfernt Kreuze, Notizen und Personen. Mit Kreuz und Radierer kannst du über mehrere Felder ziehen. Radierer lange drücken löscht alles.</p>
   <div class="row"><button data-close class="primary">Los</button></div></dialog>
@@ -565,10 +566,11 @@ function makeCase(level) {
 /* ---------- Spiel ---------- */
 const OPTS = [['auto', 'Kreuze in Zeile und Spalte automatisch setzen', true], ['wrong', 'Falsche Plätze sofort zeigen', false], ['timer', 'Zeit anzeigen', true], ['sound', 'Töne', true]], opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {})); SFX.off = !opt.sound;
 let selRoom = -1, F = null, S = null, sp = 0, mode = 'set', undo = [], redo = [], tip = null, plan = null, cells = [];
-function start(f) { F = f; S = { gx: [], pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), n: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
+function start(f) { F = f; S = { gx: [], pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), n: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; check = null; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
 const snap = () => JSON.stringify([S.pos, S.gx, S.done, S.n]);
-function change(fn) { if (S.over) return; const b = snap(); fn(); if (snap() === b) return render(); undo.push(b); if (undo.length > 150) undo.shift(); redo = []; tip = null; say(''); save(); render(); }
-function travel(a, b) { if (!a.length || S.over) return; b.push(snap()); [S.pos, S.gx, S.done, S.n = S.pos.map(() => [])] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
+let check = null; // Ergebnis von „Fertig“: je Person richtig oder falsch, bis zur nächsten Änderung
+function change(fn) { if (S.over) return; check = null; const b = snap(); fn(); if (snap() === b) return render(); undo.push(b); if (undo.length > 150) undo.shift(); redo = []; tip = null; say(''); save(); render(); }
+function travel(a, b) { if (!a.length || S.over) return; check = null; b.push(snap()); [S.pos, S.gx, S.done, S.n = S.pos.map(() => [])] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
 function noteCell(i) { // kurz antippen: Notiz für die gewählte Person
   if (S.over) return; const on = S.pos.indexOf(i); if (on === sp) return;
   if (!free(F, i)) return say('Auf diesem Möbel ist niemand.'); if (S.pos[sp] >= 0) return say(`${F.people[sp].name} steht schon fest.`); if (S.gx.includes(i) || crossed(i)) return;
@@ -632,11 +634,11 @@ function showTime() { $('sub').textContent = `${LEVELS[F.level][0]}, Fall ${F.no
 function render() {
   if (!F) return;
   cells.forEach((c, i) => {
-    const on = S.pos.indexOf(i), dim = !S.over && on < 0 && crossed(i); let cls = c.className.replace(/ (dim|hl|ht|bad)\b/g, ''); if (dim) cls += ' dim'; if (tip && tip.area.includes(i)) cls += ' hl'; if (tip && tip.target.includes(i)) cls += ' ht'; if (on >= 0 && opt.wrong && i !== F.sol[on]) cls += ' bad'; if (c.className !== cls) c.className = cls;
+    const on = S.pos.indexOf(i), dim = !S.over && on < 0 && crossed(i); let cls = c.className.replace(/ (dim|hl|ht|bad|ok|no)\b/g, ''); if (check && on >= 0) cls += check[on] ? ' ok' : ' no'; if (dim) cls += ' dim'; if (tip && tip.area.includes(i)) cls += ' hl'; if (tip && tip.target.includes(i)) cls += ' ht'; if (on >= 0 && opt.wrong && i !== F.sol[on]) cls += ' bad'; if (c.className !== cls) c.className = cls;
     const p = on >= 0 ? F.people[on] : null, html = p ? `<div class="tok${on === sp && !S.over ? ' sel' : ''}" style="--pc:${p.color}">${tokInner(p)}</div>` : S.over ? '' : dim ? '<div class="x a"></div>' : notes(i) + (S.gx.includes(i) ? '<div class="x"></div>' : ''); const d = c.lastChild; if (d._h !== html) { d._h = html; d.innerHTML = html; }
     const r = F.room[i], n = F.n, wall = j => j < 0 || F.room[j] !== r, bw = r !== selRoom ? '0' : [row(F, i) ? wall(i - n) : 1, col(F, i) < n - 1 ? wall(i + 1) : 1, row(F, i) < n - 1 ? wall(i + n) : 1, col(F, i) ? wall(i - 1) : 1].map(w => w ? '3px' : '0').join(' '), rb = c.querySelector('.rb'); if (rb.style.borderWidth !== bw) rb.style.borderWidth = bw; // Rand des angetippten Raums
   });
-  [...$('people').querySelectorAll('.p')].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : ''); });
+  [...$('people').querySelectorAll('.p')].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : '') + (check ? (check[k] ? ' ok' : ' no') : ''); });
   $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tE').setAttribute('aria-pressed', mode === 'e'); $('grid').classList.toggle('paint', mode !== 'set'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tE').disabled = $('tX').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; showTime();
 }
 function notes(i) { const l = F.people.map((p, k) => S.pos[k] < 0 && S.n[k].includes(i) ? `<i class="${k === sp ? 'me' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</i>` : '').join(''); return l && `<div class="ns">${l}</div>`; }
@@ -683,7 +685,12 @@ $('tE').onclick = () => { if (eHold && eHold.fired) { eHold = null; return; } eH
 $('tSet').onclick = () => { mode = 'set'; render(); }; $('tX').onclick = () => { mode = mode === 'x' ? 'set' : 'x'; render(); }; $('bHelp').onclick = () => $('dHelp').showModal(); $('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo); $('tHint').onclick = hint;
 const newD = () => $('dNew').showModal(); $('bNew').onclick = newD; $('wNew').onclick = () => { $('dWin').close(); newD(); };
 LEVELS.forEach((l, k) => { const b = document.createElement('button'); b.textContent = `${l[0]} (${l[1]} Personen)`; b.onclick = () => { $('dNew').close(); store.set('level', k); say('Fall wird vorbereitet …'); setTimeout(() => start(makeCase(k)), 30); }; $('levels').append(b); });
-$('bAcc').onclick = () => { const ok = S.pos.filter((i, p) => i === F.sol[p]).length; if (ok < F.n) { S.miss++; SFX.err(); save(); return say(`${ok} von ${F.n} Plätzen stimmen.`); } const l = $('accList'); l.replaceChildren(); F.people.forEach((p, k) => { if (p.victim) return; const b = document.createElement('button'), t = document.createElement('div'), s = document.createElement('span'); b.className = 'acc'; t.className = 'tok'; t.style.setProperty('--pc', p.color); t.innerHTML = tokInner(p); s.textContent = p.name; b.append(t, s); b.onclick = () => accuse(k); l.append(b); }); $('dAcc').showModal(); };
+$('bAcc').onclick = () => { // prüfen und zeigen, wer richtig steht; erst wenn alle stimmen, kommt die Anklage
+  check = S.pos.map((i, p) => i === F.sol[p]); const ok = check.filter(Boolean).length; render();
+  if (ok < F.n) { S.miss++; SFX.err(); save(); return say(ok ? `${ok} von ${F.n} stehen richtig.` : 'Noch steht niemand richtig.'); }
+  SFX.chime(); say('Alle stehen richtig.'); setTimeout(() => { if (check && !S.over) openAcc(); }, 800);
+};
+const openAcc = () => { const l = $('accList'); l.replaceChildren(); F.people.forEach((p, k) => { if (p.victim) return; const b = document.createElement('button'), t = document.createElement('div'), s = document.createElement('span'); b.className = 'acc'; t.className = 'tok'; t.style.setProperty('--pc', p.color); t.innerHTML = tokInner(p); s.textContent = p.name; b.append(t, s); b.onclick = () => accuse(k); l.append(b); }); $('dAcc').showModal(); };
 OPTS.forEach(([k, text]) => { const l = document.createElement('label'); l.innerHTML = `<input type="checkbox" id="o-${k}"><span>${text}</span>`; const c = l.firstChild; c.checked = opt[k]; c.onchange = () => { opt[k] = c.checked; SFX.off = !opt.sound; store.set('opt', opt); render(); }; $('opts').append(l); });
 function setTheme(t, init) { if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else if (!init) delete document.documentElement.dataset.theme; $('theme').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); if (!init) store.set('theme', t); }
 $('theme').querySelectorAll('button').forEach(b => { b.onclick = () => setTheme(b.dataset.t); }); setTheme(store.get('theme', 'system'), true);
