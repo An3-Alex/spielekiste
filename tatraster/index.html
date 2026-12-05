@@ -21,6 +21,10 @@
   .primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
   svg.i { width: 21px; height: 21px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .gridwrap { flex: none; align-self: center; width: min(100%, 56dvh); }
+  .bwrap { display: grid; grid-template: 24px auto / 24px minmax(0, 1fr); gap: 3px; } #grid { grid-area: 2 / 2; } /* Notizleisten oben (Spalten) und links (Zeilen) */
+  .ln { display: grid; gap: 2px; } #colN { grid-area: 1 / 2; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 0 4px; } #rowN { grid-area: 2 / 1; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); padding: 4px 0; }
+  .ln > div { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 1px; border-radius: 4px; background: rgba(127, 127, 127, .14); cursor: pointer; } #rowN > div { flex-direction: column; } .ln > div:hover { background: rgba(127, 127, 127, .26); }
+  .ln i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--pc); color: #2a1d14; font: 800 8px/11px var(--font); font-style: normal; text-align: center; } .ln i.v, .ns i.v { color: #fff; } .ln i.me { box-shadow: 0 0 0 1.5px var(--accent); }
   #grid { position: relative; width: 100%; aspect-ratio: 1; display: grid; border: 4px solid var(--board-wall); border-radius: 6px; overflow: hidden; cursor: pointer; container-type: inline-size; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } #grid.paint { touch-action: none; } #grid .c.ok .tok { box-shadow: 0 0 0 3px #1f9d5a; } #grid .c.no .tok { box-shadow: 0 0 0 3px #d0453a; } .c.ok::before, .c.no::before { content: "✓"; position: absolute; z-index: 5; right: 2%; top: 2%; width: 36%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: #1f9d5a; color: #fff; font: 800 calc(22cqw / var(--n))/1 var(--font); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); } .c.no::before { content: "✗"; background: #d0453a; } .p.ok { border-color: #1f9d5a; } .p.no { border-color: #d0453a; }
   .c .rb { position: absolute; inset: 0; z-index: 4; pointer-events: none; border: 0 solid var(--bmark); }
   .ring { position: absolute; inset: 4%; z-index: 6; pointer-events: none; transform: rotate(-90deg); } .ring circle { fill: none; stroke-width: 3.5; } .ring .bg { stroke: rgba(0, 0, 0, .35); } .ring .fg { stroke: var(--bmark); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: ringfill .33s linear forwards; } @keyframes ringfill { to { stroke-dashoffset: 0; } }
@@ -33,7 +37,7 @@
   .c.hl { outline: 3px dashed var(--bgood); outline-offset: -3px; z-index: 3; } .c.ht { outline: 4px solid var(--bgood); outline-offset: -4px; z-index: 3; } .c.bad .tok { box-shadow: 0 0 0 3px var(--bad); }
   .tok { position: relative; border-radius: 50%; background: var(--pc); padding: 2px; font: 800 15px/1 var(--font); } .tok svg { display: block; width: 100%; height: 100%; border-radius: 50%; } .tok i { position: absolute; right: -4px; bottom: -4px; min-width: 1.45em; height: 1.45em; display: grid; place-items: center; border-radius: 50%; background: var(--pc); color: #2a1d14; font-style: normal; font-size: .82em; border: 1.5px solid #fff; }
   .c .tok { position: absolute; inset: 7%; z-index: 3; font-size: calc(32cqw / var(--n)); box-shadow: 0 2px 5px rgba(0, 0, 0, .5); } .c .tok.sel { box-shadow: 0 0 0 3px var(--accent); }
-  .x.a { inset: 33% !important; opacity: .55; } .ns { position: absolute; inset: 3%; z-index: 2; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2%; place-items: center; } .ns i { width: 96%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--pc); color: #fff; font: 800 calc(21cqw / var(--n))/1 var(--font); border: 1px solid rgba(255, 255, 255, .75); } .c:has(> .rn) .ns { inset: 26% 3% 3%; } .ns i.me { box-shadow: 0 0 0 2px var(--accent); }
+  .x.a { inset: 33% !important; opacity: .55; } .ns { position: absolute; inset: 3%; z-index: 2; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2%; place-items: center; } .ns i { width: 96%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: var(--pc); color: #2a1d14; font: 800 calc(21cqw / var(--n))/1 var(--font); border: 1px solid rgba(255, 255, 255, .75); } .c:has(> .rn) .ns { inset: 26% 3% 3%; } .ns i.me { box-shadow: 0 0 0 2px var(--accent); }
   .tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; } .tools button { padding: 5px 0 4px; letter-spacing: -.2px; min-height: 52px; font-size: 12.5px; line-height: 1.2; display: flex; flex-direction: column; justify-content: center; gap: 3px; } .tools button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
   #msg { min-height: 0; font-size: 16.5px; color: var(--fg); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: center; text-align: center; } #msg:empty { display: none; } #msg button { min-height: 34px; padding: 3px 12px; }
   #people { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: 4px; }
@@ -60,7 +64,7 @@
     <button id="bNew">Neu</button>
     <button id="bAcc" class="primary" disabled hidden>Fertig</button>
   </header>
-  <div class="gridwrap"><div id="grid" role="grid" aria-label="Grundriss"></div></div>
+  <div class="gridwrap"><div class="bwrap"><div id="colN" class="ln"></div><div id="rowN" class="ln"></div><div id="grid" role="grid" aria-label="Grundriss"></div></div></div>
   <div class="tools">
     <button id="tSet" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>Person</button>
     <button id="tX" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Kreuz</button>
@@ -79,6 +83,7 @@
   <p>Alle Hinweise stimmen. „Neben“ heißt: direkt darüber, darunter, links oder rechts und im selben Raum. Eine Raumecke ist ein Feld, das oben oder unten und zugleich links oder rechts an eine Wand stößt. Norden ist oben. Das Opfer zählt bei allen Hinweisen mit.</p>
   <p>Das Opfer war mit genau einer anderen Person im Raum. Die hat es getan. Stell alle auf und tippe auf „Fertig“.</p>
   <p>Person wählen. Feld kurz antippen: Notiz, dass sie dort sein könnte. Feld gedrückt halten, bis der Kreis voll ist: Sie steht fest. Die gewählte Person nochmal antippen hakt ihren Hinweis ab.</p>
+  <p>Leisten oben und links: Antippen merkt dir, dass die gewählte Person in dieser Spalte oder Zeile sein muss.</p>
   <p>Kreuz: Auf dem Feld ist niemand. Am PC geht das auch mit Rechtsklick. Radierer: entfernt Kreuze, Notizen und Personen. Mit Kreuz und Radierer kannst du über mehrere Felder ziehen. Radierer lange drücken löscht alles.</p>
   <div class="row"><button data-close class="primary">Los</button></div></dialog>
 
@@ -570,11 +575,11 @@ function makeCase(level) {
 /* ---------- Spiel ---------- */
 const OPTS = [['auto', 'Kreuze in Zeile und Spalte automatisch setzen', true], ['wrong', 'Falsche Plätze sofort zeigen', false], ['timer', 'Zeit anzeigen', true], ['sound', 'Töne', true]], opt = Object.fromEntries(OPTS.map(o => [o[0], o[2]])); Object.assign(opt, store.get('opt', {})); SFX.off = !opt.sound;
 let selRoom = -1, F = null, S = null, sp = 0, mode = 'set', undo = [], redo = [], tip = null, plan = null, cells = [];
-function start(f) { F = f; S = { gx: [], pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), n: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; check = null; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
-const snap = () => JSON.stringify([S.pos, S.gx, S.done, S.n]);
+function start(f) { F = f; S = { gx: [], lr: Array.from({ length: f.n }, () => []), lc: Array.from({ length: f.n }, () => []), pos: Array(f.n).fill(-1), x: Array.from({ length: f.n }, () => []), n: Array.from({ length: f.n }, () => []), done: Array(f.n).fill(false), time: 0, run: false, over: false, tips: 0, miss: 0 }; undo = []; redo = []; sp = 0; mode = 'set'; check = null; tip = plan = null; stopFireworks(); say(''); build(); save(); render(); $('people').scrollTop = 0; }
+const snap = () => JSON.stringify([S.pos, S.gx, S.done, S.n, S.lr, S.lc]);
 let check = null; // Ergebnis von „Fertig“: je Person richtig oder falsch, bis zur nächsten Änderung
 function change(fn) { if (S.over) return; check = null; const b = snap(); fn(); if (snap() === b) return render(); undo.push(b); if (undo.length > 150) undo.shift(); redo = []; tip = null; say(''); save(); render(); }
-function travel(a, b) { if (!a.length || S.over) return; check = null; b.push(snap()); [S.pos, S.gx, S.done, S.n = S.pos.map(() => [])] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
+function travel(a, b) { if (!a.length || S.over) return; check = null; b.push(snap()); [S.pos, S.gx, S.done, S.n = S.pos.map(() => []), S.lr = S.pos.map(() => []), S.lc = S.pos.map(() => [])] = JSON.parse(a.pop()); tip = null; say(''); save(); render(); }
 function noteCell(i) { // kurz antippen: Notiz für die gewählte Person
   if (S.over) return; const on = S.pos.indexOf(i); if (on === sp) return;
   if (!free(F, i)) return say('Auf diesem Möbel ist niemand.'); if (S.pos[sp] >= 0) return say(`${F.people[sp].name} steht schon fest.`); if (S.gx.includes(i) || crossed(i)) return;
@@ -616,7 +621,7 @@ function solved() { // alle stehen richtig: wer mit dem Opfer allein im Raum war
 /* ---------- Anzeige ---------- */
 
 function build() {
-  selRoom = -1; const g = $('grid'), n = F.n, label = F.rooms.map((_, r) => { const l = F.room.map((x, i) => x === r ? i : -1).filter(i => i >= 0); return l.find(i => i % n < n - 1 && F.room[i + 1] === r) ?? l.find(i => i % n < n - 1) ?? l[0]; }); g.style.setProperty('--n', n); g.style.gridTemplate = `repeat(${n}, minmax(0, 1fr)) / repeat(${n}, minmax(0, 1fr))`; g.replaceChildren(); cells = []; const th = THEMES[F.theme || 0]; document.body.style.setProperty('--tint', th.a);
+  selRoom = -1; const g = $('grid'), n = F.n, label = F.rooms.map((_, r) => { const l = F.room.map((x, i) => x === r ? i : -1).filter(i => i >= 0); return l.find(i => i % n < n - 1 && F.room[i + 1] === r) ?? l.find(i => i % n < n - 1) ?? l[0]; }); g.parentNode.style.setProperty('--n', n); g.style.gridTemplate = `repeat(${n}, minmax(0, 1fr)) / repeat(${n}, minmax(0, 1fr))`; g.replaceChildren(); cells = []; ['colN', 'rowN'].forEach(id => { const e = $(id), k = id[0]; e.replaceChildren(); for (let j = 0; j < n; j++) { const d = document.createElement('div'); d.setAttribute('role', 'button'); d.setAttribute('aria-label', `Notiz ${k === 'r' ? 'Zeile' : 'Spalte'} ${j + 1}`); d.onclick = () => lineNote(k, j); e.append(d); } }); const th = THEMES[F.theme || 0]; document.body.style.setProperty('--tint', th.a);
   for (let i = 0; i < n * n; i++) {
     const c = document.createElement('div'), r = F.room[i]; c.className = 'c' + (F.win[i] ? ' w-' + F.win[i] : ''); c.dataset.i = i; c.style.background = `color-mix(in srgb, ${PASTEL[(r + (F.theme || 0)) % 8]} var(--pmix), #8f897f)`;
     if (!free(F, i)) { c.classList.add('bl'); c.style.background = `repeating-linear-gradient(45deg, rgba(70, 55, 45, .12) 0 3px, transparent 3px 9px), color-mix(in srgb, ${PASTEL[(r + (F.theme || 0)) % 8]} 45%, var(--floor-blk))`; }
@@ -639,10 +644,17 @@ function render() {
     const p = on >= 0 ? F.people[on] : null, html = p ? `<div class="tok${on === sp && !S.over ? ' sel' : ''}" style="--pc:${p.color}">${tokInner(p)}</div>` : S.over ? '' : dim ? '<div class="x a"></div>' : notes(i) + (S.gx.includes(i) ? '<div class="x"></div>' : ''); const d = c.lastChild; if (d._h !== html) { d._h = html; d.innerHTML = html; }
     const r = F.room[i], n = F.n, wall = j => j < 0 || F.room[j] !== r, bw = r !== selRoom ? '0' : [row(F, i) ? wall(i - n) : 1, col(F, i) < n - 1 ? wall(i + 1) : 1, row(F, i) < n - 1 ? wall(i + n) : 1, col(F, i) ? wall(i - 1) : 1].map(w => w ? '3px' : '0').join(' '), rb = c.querySelector('.rb'); if (rb.style.borderWidth !== bw) rb.style.borderWidth = bw; // Rand des angetippten Raums
   });
+  [['colN', S.lc], ['rowN', S.lr]].forEach(([id, a]) => [...$(id).children].forEach((d, j) => { const h = S.over ? '' : F.people.map((p, k) => S.pos[k] < 0 && a[j].includes(k) ? `<i class="${k === sp ? 'me' : ''}${p.victim ? ' v' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</i>` : '').join(''); if (d._h !== h) { d._h = h; d.innerHTML = h; } }));
   [...$('people').querySelectorAll('.p')].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : '') + (check ? (check[k] ? ' ok' : ' no') : ''); });
   $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tE').setAttribute('aria-pressed', mode === 'e'); $('grid').classList.toggle('paint', mode !== 'set'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tE').disabled = $('tX').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; showTime();
 }
-function notes(i) { const l = F.people.map((p, k) => S.pos[k] < 0 && S.n[k].includes(i) ? `<i class="${k === sp ? 'me' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</i>` : '').join(''); return l && `<div class="ns">${l}</div>`; }
+function lineNote(k, j) { // Leiste: die gewählte Person ist sicher in dieser Zeile (r) oder Spalte (c)
+  if (S.over) return; const a = k === 'r' ? S.lr : S.lc, l = a[j];
+  if (mode === 'e') { if (!l.length) return; SFX.erase(); return change(() => { a[j] = []; }); }
+  if (S.pos[sp] >= 0) return say(`${F.people[sp].name} steht schon fest.`);
+  SFX.tick(); change(() => { const i = l.indexOf(sp); if (i >= 0) l.splice(i, 1); else l.push(sp); });
+}
+function notes(i) { const l = F.people.map((p, k) => S.pos[k] < 0 && S.n[k].includes(i) ? `<i class="${k === sp ? 'me' : ''}${p.victim ? ' v' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</i>` : '').join(''); return l && `<div class="ns">${l}</div>`; }
 let saveT = 0; function saveNow() { clearTimeout(saveT); if (F) store.set('game', { F, S, undo: undo.slice(-40) }); } function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }
 function stat(fn) { const a = store.get('stats', {}), s = a[F.level] || { won: 0, best: null, sum: 0 }; fn(s); a[F.level] = s; store.set('stats', a); }
 let fw = null;
@@ -680,7 +692,7 @@ $('grid').addEventListener('contextmenu', e => { // Rechtsklick: Kreuz; langes D
   SFX.scratch(); change(() => { const k = S.gx.indexOf(i); if (k >= 0) S.gx.splice(k, 1); else S.gx.push(i); });
 });
 let eHold = null; // Radierer lange drücken: alles löschen
-$('tE').addEventListener('pointerdown', e => { if (S.over || e.button !== 0) return; const b = $('tE'); b.classList.add('hold'); eHold = { t: setTimeout(() => { b.classList.remove('hold'); eHold.fired = true; SFX.erase(); change(() => { S.pos.fill(-1); S.gx = []; S.n = S.n.map(() => []); S.done.fill(false); }); say('Alles gelöscht.', 'Zurück', () => travel(undo, redo)); }, 700) }; });
+$('tE').addEventListener('pointerdown', e => { if (S.over || e.button !== 0) return; const b = $('tE'); b.classList.add('hold'); eHold = { t: setTimeout(() => { b.classList.remove('hold'); eHold.fired = true; SFX.erase(); change(() => { S.pos.fill(-1); S.gx = []; S.n = S.n.map(() => []); S.lr = S.lr.map(() => []); S.lc = S.lc.map(() => []); S.done.fill(false); }); say('Alles gelöscht.', 'Zurück', () => travel(undo, redo)); }, 700) }; });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => $('tE').addEventListener(t, () => { if (eHold && !eHold.fired) clearTimeout(eHold.t); $('tE').classList.remove('hold'); }));
 $('tE').onclick = () => { if (eHold && eHold.fired) { eHold = null; return; } eHold = null; mode = mode === 'e' ? 'set' : 'e'; render(); };
 $('tSet').onclick = () => { mode = 'set'; render(); }; $('tX').onclick = () => { mode = mode === 'x' ? 'set' : 'x'; render(); }; $('bHelp').onclick = () => $('dHelp').showModal(); $('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo); $('tHint').onclick = hint;
@@ -702,7 +714,7 @@ setInterval(() => { if (S && S.run && !S.over && !document.hidden && !document.q
 addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 function valid(g) { try { const f = g.F, s = g.S; return !s.over && f.n >= 5 && f.n <= 8 && f.room.length === f.n * f.n && f.people.length === f.n && s.pos.length === f.n && s.x.length === f.n && f.clues.every(q => clueText(f, q)) && deduce(f, f.clues, Array(f.n).fill(-1)).solved; } catch { return false; } }
 const saved = store.get('game', null);
-if (valid(saved)) { F = saved.F; S = saved.S; F.people.forEach(p => { const k = PCOL_OLD.indexOf(p.color); if (k >= 0) p.color = PCOL[k]; }); /* alte Spielstände in die neue Palette */ if (!Array.isArray(S.n)) S.n = S.pos.map(() => []); undo = saved.undo || []; if (!Array.isArray(S.gx)) { S.gx = []; undo = []; } build(); render(); } else { start(makeCase(0)); if (!store.get('seen', false)) { store.set('seen', true); $('dHelp').showModal(); } }
+if (valid(saved)) { F = saved.F; S = saved.S; F.people.forEach(p => { const k = PCOL_OLD.indexOf(p.color); if (k >= 0) p.color = PCOL[k]; }); /* alte Spielstände in die neue Palette */ if (!Array.isArray(S.n)) S.n = S.pos.map(() => []); undo = saved.undo || []; if (!Array.isArray(S.gx)) { S.gx = []; undo = []; } if (!Array.isArray(S.lr)) { S.lr = S.pos.map(() => []); S.lc = S.pos.map(() => []); } build(); render(); } else { start(makeCase(0)); if (!store.get('seen', false)) { store.set('seen', true); $('dHelp').showModal(); } }
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});</script>
 </body>
