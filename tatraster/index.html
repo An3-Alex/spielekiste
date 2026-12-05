@@ -19,6 +19,7 @@
   header { display: flex; align-items: center; gap: 8px; min-height: 44px; } .info { flex: 1; min-width: 0; font-size: 14.5px; color: var(--muted); font-variant-numeric: tabular-nums; } .info b { display: block; font: 700 17px/1.15 var(--serif); color: var(--fg); overflow-wrap: anywhere; hyphens: auto; }
   button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 7px 12px; min-height: 42px; cursor: pointer; touch-action: manipulation; } button:disabled { opacity: .4; cursor: default; } button:focus-visible, .p:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .primary { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 650; }
+  #bFav[aria-pressed="true"] svg.i { fill: #efaa5c; stroke: #b9741f; } #favs { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; max-height: 38dvh; overflow: auto; } #favs[hidden] { display: none; } #favs h3 { margin: 0 0 2px; font-size: 15px; color: var(--muted); } .fav { display: flex; gap: 6px; } .fav button:first-child { flex: 1; text-align: left; } .fav .favx { flex: none; width: 44px; }
   svg.i { width: 21px; height: 21px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .gridwrap { flex: none; align-self: center; width: min(100%, 56dvh); }
   .bwrap { display: grid; grid-template: 24px auto / 24px minmax(0, 1fr); gap: 3px; } #grid { grid-area: 2 / 2; } /* Notizleisten oben (Spalten) und links (Zeilen) */
@@ -62,6 +63,7 @@
   <header>
     <div class="info"><b id="title"></b><span id="sub"></span></div>
     <button id="bHelp" aria-label="Regeln"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></button>
+    <button id="bFav" aria-label="Als Favorit merken" aria-pressed="false"><svg class="i" viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.300 5.900.900-4.300 4.100 1 5.800-5.200-2.800-5.200 2.800 1-5.800-4.300-4.100 5.900-.900z"/></svg></button>
     <button id="bMenu" aria-label="Menü"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button id="bNew">Neu</button>
     <button id="bAcc" class="primary" disabled hidden>Fertig</button>
@@ -78,7 +80,7 @@
   <div id="msg" role="status" aria-live="polite"></div>
   <div id="people"></div>
 </div>
-<dialog id="dNew"><h2>Neuer Fall</h2><div class="stack" id="levels"></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
+<dialog id="dNew"><h2>Neuer Fall</h2><div class="stack" id="levels"></div><div id="favs" hidden></div><div class="row"><button data-close>Abbrechen</button></div></dialog>
 <dialog id="dMenu"><h2>Einstellungen</h2><div class="seg" id="theme"><button data-t="system">System</button><button data-t="light">Hell</button><button data-t="dark">Dunkel</button></div><div id="opts"></div><div class="row"><button id="mReset">Von vorn</button><button id="mStats">Statistik</button><button id="mHelp">Regeln</button><button data-close class="primary">Fertig</button></div></dialog>
 <dialog id="dHelp"><h2>Regeln</h2>
   <p>In jeder Zeile und jeder Spalte steht genau eine Person. Auf Möbeln, auf denen man nicht sitzen, liegen oder stehen kann, ist niemand.</p>
@@ -91,7 +93,7 @@
   <div class="row"><button data-close class="primary">Los</button></div></dialog>
 
 <dialog id="dStats"><h2>Statistik</h2><table id="stats"></table><div class="row"><button data-close class="primary">Schließen</button></div></dialog>
-<dialog id="dWin"><h2>Fall gelöst!</h2><p id="winText"></p><div class="row"><button id="wNew" class="primary">Neuer Fall</button><button data-close>Schließen</button></div></dialog>
+<dialog id="dWin"><h2>Fall gelöst!</h2><p id="winText"></p><div class="row"><button id="wNew" class="primary">Neuer Fall</button><button id="wFav">Merken</button><button data-close>Schließen</button></div></dialog>
 <script>
 'use strict';
 /* ========== Klänge: alles live erzeugt, keine Dateien ========== */
@@ -660,7 +662,7 @@ function render() {
   });
   [['colN', S.lc], ['rowN', S.lr]].forEach(([id, a]) => [...$(id).children].forEach((d, j) => { const h = S.over ? '' : F.people.map((p, k) => S.pos[k] < 0 && a[j].includes(k) ? `<i class="${k === sp ? 'me' : ''}${p.victim ? ' v' : ''}" style="--pc:${p.color}">${p.victim ? '†' : p.name[0]}</i>` : '').join(''); if (d._h !== h) { d._h = h; d.innerHTML = h; } }));
   [...$('people').querySelectorAll('.p')].forEach((e, k) => { e.className = 'p' + (k === sp && !S.over ? ' sel' : '') + (S.pos[k] >= 0 ? ' set' : '') + (S.done[k] ? ' done' : '') + (check ? (check[k] ? ' ok' : ' no') : ''); });
-  $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tE').setAttribute('aria-pressed', mode === 'e'); $('grid').classList.toggle('paint', mode !== 'set'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tE').disabled = $('tX').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; showTime();
+  $('tSet').setAttribute('aria-pressed', mode === 'set'); $('tX').setAttribute('aria-pressed', mode === 'x'); $('tE').setAttribute('aria-pressed', mode === 'e'); $('grid').classList.toggle('paint', mode !== 'set'); $('tUndo').disabled = !undo.length || S.over; $('tRedo').disabled = !redo.length || S.over; $('tHint').disabled = $('tE').disabled = $('tX').disabled = S.over; $('bAcc').disabled = $('bAcc').hidden = S.over || S.pos.includes(-1); $('bNew').hidden = !$('bAcc').hidden; const fv = favK.has(favKey(F)); $('bFav').setAttribute('aria-pressed', fv); $('bFav').setAttribute('aria-label', fv ? 'Aus den Favoriten entfernen' : 'Als Favorit merken'); $('wFav').textContent = fv ? '★ Gemerkt' : '☆ Merken'; showTime();
 }
 function lineNote(k, j) { // Leiste: die gewählte Person ist sicher in dieser Zeile (r) oder Spalte (c)
   if (S.over) return; const a = k === 'r' ? S.lr : S.lc, l = a[j];
@@ -710,7 +712,14 @@ $('tE').addEventListener('pointerdown', e => { if (S.over || e.button !== 0) ret
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => $('tE').addEventListener(t, () => { if (eHold && !eHold.fired) clearTimeout(eHold.t); $('tE').classList.remove('hold'); }));
 $('tE').onclick = () => { if (eHold && eHold.fired) { eHold = null; return; } eHold = null; mode = mode === 'e' ? 'set' : 'e'; render(); };
 $('tSet').onclick = () => { mode = 'set'; render(); }; $('tX').onclick = () => { mode = mode === 'x' ? 'set' : 'x'; render(); }; $('bHelp').onclick = () => $('dHelp').showModal(); $('tUndo').onclick = () => travel(undo, redo); $('tRedo').onclick = () => travel(redo, undo); $('tHint').onclick = hint;
-const newD = () => $('dNew').showModal(); $('bNew').onclick = newD; $('wNew').onclick = () => { $('dWin').close(); newD(); };
+const favKey = f => `${f.place}|${f.level}|${f.no}`, favs = () => store.get('favs', []); let favK = new Set(favs().map(favKey)); // gemerkte Fälle zum Nochmalspielen
+function toggleFav() { const k = favKey(F), l = favs().filter(x => favKey(x) !== k); if (!favK.has(k)) l.unshift(JSON.parse(JSON.stringify(F))); store.set('favs', l.slice(0, 60)); favK = new Set(l.slice(0, 60).map(favKey)); SFX.tick(); render(); if (!$('dWin').open) say(favK.has(k) ? 'Als Favorit gemerkt.' : 'Aus den Favoriten entfernt.'); }
+function fillFavs() {
+  const e = $('favs'), l = favs(); e.replaceChildren(); e.hidden = !l.length; if (!l.length) return; const h = document.createElement('h3'); h.textContent = 'Favoriten'; e.append(h);
+  l.forEach(f => { const r = document.createElement('div'), b = document.createElement('button'), x = document.createElement('button'); r.className = 'fav'; b.textContent = `${f.place} · ${LEVELS[f.level][0]}, Fall ${f.no}`; b.onclick = () => { $('dNew').close(); start(JSON.parse(JSON.stringify(f))); }; x.className = 'favx'; x.textContent = '×'; x.setAttribute('aria-label', 'Aus den Favoriten entfernen'); x.onclick = () => { const l2 = favs().filter(y => favKey(y) !== favKey(f)); store.set('favs', l2); favK = new Set(l2.map(favKey)); fillFavs(); render(); }; r.append(b, x); e.append(r); });
+}
+$('bFav').onclick = toggleFav; $('wFav').onclick = toggleFav;
+const newD = () => { fillFavs(); $('dNew').showModal(); }; $('bNew').onclick = newD; $('wNew').onclick = () => { $('dWin').close(); newD(); };
 LEVELS.forEach((l, k) => { const b = document.createElement('button'); b.textContent = `${l[0]} (${l[1]} Personen)`; b.onclick = () => { $('dNew').close(); store.set('level', k); say('Fall wird vorbereitet …'); setTimeout(() => start(makeCase(k)), 30); }; $('levels').append(b); });
 $('bAcc').onclick = () => { // prüfen und zeigen, wer richtig steht; wenn alle stimmen, ist der Fall gelöst
   check = S.pos.map((i, p) => i === F.sol[p]); const ok = check.filter(Boolean).length; render();
