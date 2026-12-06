@@ -28,6 +28,8 @@
   .stats { display: flex; gap: 18px; font-variant-numeric: tabular-nums; }
   .stats span { color: var(--muted); }
   .stats b { color: var(--text); font-weight: 600; display: inline-block; } #time { min-width: 4.6ch; } #score { min-width: 4ch; } #moves { min-width: 3ch; } /* fester Platz, damit längere Zahlen die Kopfzeile nicht umbrechen */
+  #bFinish { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); padding: 10px 24px; font-size: 17px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .45); } /* schwebt über dem Tisch, damit die Kopfzeile nicht umbricht */
+  @media (max-width: 560px) { #bFinish { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); } }
   @media (max-height: 500px) and (min-width: 561px) { header { padding: 4px 12px; gap: 4px 12px; } .stats { gap: 12px; } header button { padding: 4px 10px; } } /* Handy quer: Kopfzeile in einer Reihe */
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
   button {
