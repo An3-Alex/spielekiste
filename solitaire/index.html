@@ -27,7 +27,8 @@
   header { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 16px; }
   .stats { display: flex; gap: 18px; font-variant-numeric: tabular-nums; }
   .stats span { color: var(--muted); }
-  .stats b { color: var(--text); font-weight: 600; }
+  .stats b { color: var(--text); font-weight: 600; display: inline-block; } #time { min-width: 4.6ch; } #score { min-width: 4ch; } #moves { min-width: 3ch; } /* fester Platz, damit längere Zahlen die Kopfzeile nicht umbrechen */
+  @media (max-height: 500px) and (min-width: 561px) { header { padding: 4px 12px; gap: 4px 12px; } .stats { gap: 12px; } header button { padding: 4px 10px; } } /* Handy quer: Kopfzeile in einer Reihe */
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
   button {
     font: inherit; color: var(--text); background: transparent; cursor: pointer;
